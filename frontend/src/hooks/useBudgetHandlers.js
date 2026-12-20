@@ -26,9 +26,10 @@ export function useBudgetHandlers(loadAll, setError) {
     }
   }
 
-  async function handleSetBudgetConfig(period, rollover) {
+  // excludedCategories is optional: leave it out to keep the saved list.
+  async function handleSetBudgetConfig(period, rollover, excludedCategories) {
     try {
-      await setBudgetConfig(period, rollover)
+      await setBudgetConfig(period, rollover, excludedCategories)
       await loadAll(BUDGET_PARTS)
     } catch (err) {
       setError(err.message)

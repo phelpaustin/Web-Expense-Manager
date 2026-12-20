@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.api.alerts import _alerts_for_user
 from app.api.analytics import trends_payload
-from app.api.budgets import fetch_budgets
+from app.api.budgets import excluded_categories, fetch_budgets
 from app.api.deps import get_current_user
 from app.api.expenses import fetch_expenses_in_reporting_currency_ex, summary_payload
 from app.api.income import fetch_income_in_reporting_currency
@@ -47,9 +47,10 @@ def dashboard(
         all_spaces = (scope is None or scope == "all") and not space_ids
         alerts = _alerts_for_user(db, user.id, expenses if all_spaces else None, budgets, include_prices=True)
 
-    category_statuses = budgets_logic.calculate_budget_status(expenses, budgets, None)
+    excluded = excluded_categories(opts)
+    category_statuses = budgets_logic.calculate_budget_status(expenses, budgets, None, excluded)
     period_status = budgets_logic.period_budget_status(
-        expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover
+        expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover, excluded=excluded
     )
     return {
         "summary": summary_payload(expenses, unconverted, reporting_currency(opts)),
@@ -60,6 +61,6 @@ def dashboard(
         "metrics": metrics_logic.summary(expenses, income),
         "period_status": period_status,
         # The chance of exceeding each budget, from the same numbers as the budget bars.
-        "budget_risk": budget_risk_logic.budget_risk(expenses, category_statuses, period_status),
+        "budget_risk": budget_risk_logic.budget_risk(expenses, category_statuses, period_status, excluded=excluded),
         "alerts": alerts,
     }

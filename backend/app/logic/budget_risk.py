@@ -31,6 +31,7 @@ from decimal import Decimal
 from statistics import median
 
 from app.core.money import as_decimal, quantize_money
+from app.logic.budgets import without_categories
 from app.logic.category_change import _as_date
 from app.logic.spending_mix import shift_month
 
@@ -127,14 +128,19 @@ def _assess(item: dict, days: dict[date, Decimal], today: date, drop_partial_sta
     }
 
 
-def budget_risk(expenses: list[dict], category_statuses: list[dict], period_status: dict | None, today: date | None = None) -> dict:
+def budget_risk(
+    expenses: list[dict], category_statuses: list[dict], period_status: dict | None, today: date | None = None, excluded=None
+) -> dict:
     """The chance of exceeding each budget by the end of its period.
 
     `category_statuses` and `period_status` are the budget bars' own numbers (see
-    logic.budgets), so the limit, spent and rollover match what is shown.
+    logic.budgets), so the limit, spent and rollover match what is shown. The total budget's history
+    leaves out the `excluded` categories, as its spent amount does; category budgets keep theirs.
     """
     today = today or date.today()
     overall, by_category = _day_totals(expenses, today)
+    if excluded:
+        overall, _unused = _day_totals(without_categories(expenses, excluded), today)
     month_days_left = calendar.monthrange(today.year, today.month)[1] - today.day
 
     items = []

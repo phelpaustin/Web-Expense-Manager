@@ -331,11 +331,14 @@ export function fetchBudgetConfig() {
   return request('/api/budgets/config')
 }
 
-export function setBudgetConfig(period, rollover) {
+// excludedCategories: the categories left out of the overall budget; leave it out to keep the saved list.
+export function setBudgetConfig(period, rollover, excludedCategories) {
+  const body = { period, rollover }
+  if (Array.isArray(excludedCategories)) body.excluded_categories = excludedCategories
   return request('/api/budgets/config', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ period, rollover }),
+    body: JSON.stringify(body),
   })
 }
 

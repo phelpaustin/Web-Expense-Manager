@@ -6,7 +6,7 @@ A personal and shared expense manager built with React, Vite, FastAPI, and SQLAl
 
 - Record, edit, search, filter, paginate, and export expenses (Spending page, All items). Importing is all on the **Import** page: bank statements, and files in the app's own expense format. CSV and Excel imports support up to 10 MB and 10,000 rows; duplicate rows are skipped.
 - View spending trends, category breakdowns, forecasts, price history, cash flow, and financial metrics.
-- Set category and overall budgets, choose weekly, monthly, or annual tracking, and optionally carry unused or overspent amounts between periods.
+- Set category and overall budgets, choose weekly, monthly, or annual tracking, optionally carry unused or overspent amounts between periods, and leave categories such as Trip out of the overall budget (Settings → Budget).
 - Track income, recurring expenses, bills (to itemise, total only, or itemised), and receipts. Receipt upload supports PDF, JPEG, and PNG files up to 10 MB; receipts are stored, never read.
 - Organize shared expenses in Expense Spaces with owner, admin, editor, and viewer roles. Members can invite people by email.
 - Track trips as separate shared spaces, with trip budgets, currencies, expenses, and equal-share settlement summaries.
@@ -90,7 +90,7 @@ Trips are their own Expense Spaces. A trip can optionally be filed under a non-t
 
 ## Budgets, currencies, and recurring expenses
 
-Budgets are stored as monthly amounts. The selected weekly, monthly, or annual view allocates that amount to the current period; rollover can carry the net of prior budgets and spending forward. Dashboard alerts can be viewed in-app and optionally sent as a daily email digest.
+Budgets are stored as monthly amounts. The selected weekly, monthly, or annual view allocates that amount to the current period; rollover can carry the net of prior budgets and spending forward. Dashboard alerts can be viewed in-app and optionally sent as a daily email digest. Categories can be left out of the overall budget in Settings → Budget (all count by default): their spending is ignored by the overall budget's spent amount, rollover, projection, warnings and chance of going over, while a budget set on a single category still measures that category. A yearly figure typed there is stored as one twelfth per month (rounded to the cent).
 
 **Chance of going over.** Under the budget bars, each budget shows how likely it is to be exceeded by the end of its period (category budgets by month end; the total budget in its chosen period). It looks at what was spent over the *same stretch* of earlier months or weeks (the days after today's day of the month, or after today's weekday) and counts how often that was more than the room left now, so a bill that always lands on day 1 isn't mistaken for a pace. The share is nudged away from 0% and 100% because a few past periods can't prove either. It needs at least 4 earlier periods and says so otherwise. An alert is raised when the chance reaches 75%; this replaces the old straight-line "on pace" warning wherever there is enough history, and the daily digest only reacts to which alerts are active, not to the changing percentages.
 

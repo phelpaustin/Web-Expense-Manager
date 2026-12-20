@@ -14,6 +14,7 @@ import pandas as pd
 
 from app.logic.frame import frame
 from app.core.money import quantize_money
+from app.logic.taxonomy import UNCATEGORIZED, category_key
 
 # Sentinel key for the overall monthly budget inside the budgets dict.
 TOTAL_BUDGET_KEY = "__total_monthly__"
@@ -37,6 +38,18 @@ def _category_budgets_only(budgets: dict) -> dict:
     return {k: v for k, v in budgets.items() if k not in (TOTAL_BUDGET_KEY, BUDGET_CONFIG_KEY)}
 
 
+def without_categories(expenses: list[dict], excluded) -> list[dict]:
+    """The expenses that count towards the OVERALL budget: everything except the excluded categories.
+
+    Matching ignores case and spacing, and a blank category is "Uncategorized", the same way
+    reports see it. Category budgets never use this: a budget on "Trip" measures Trip.
+    """
+    keys = {category_key(c) for c in excluded or () if category_key(c)}
+    if not keys:
+        return expenses
+    return [e for e in expenses if category_key(e.get("category") or UNCATEGORIZED) not in keys]
+
+
 def total_spending_for_month(expenses: list[dict], month: str | None = None) -> Decimal:
     """Sum spending for a 'YYYY-MM' month (defaults to the current month)."""
     df = _to_frame(expenses)
@@ -47,8 +60,12 @@ def total_spending_for_month(expenses: list[dict], month: str | None = None) -> 
     return quantize_money(df.loc[df["_ym"] == target, "amount"].sum())
 
 
-def calculate_budget_status(expenses: list[dict], budgets: dict, month: str | None = None) -> list[dict]:
-    """Spending vs budget per category for a month, with a prepended 'Total' row."""
+def calculate_budget_status(
+    expenses: list[dict], budgets: dict, month: str | None = None, excluded=None
+) -> list[dict]:
+    """Spending vs budget per category for a month, with a prepended 'Total' row.
+
+    `excluded` categories are left out of the Total row's spending (not of category rows)."""
     df = _to_frame(expenses)
     if df.empty and not budgets:
         return []
@@ -81,7 +98,7 @@ def calculate_budget_status(expenses: list[dict], budgets: dict, month: str | No
         )
 
     total_budget = budgets.get(TOTAL_BUDGET_KEY)
-    total_spent = total_spending_for_month(expenses, month)
+    total_spent = total_spending_for_month(without_categories(expenses, excluded), month)
 
     if total_budget:
         total_budget = quantize_money(total_budget)
@@ -195,11 +212,15 @@ def rollover_available(expenses, budget, period, current_start, lookback=24) -> 
 
 
 def period_budget_status(
-    expenses: list[dict], budget: Decimal, period: str, rollover: bool, when: date | None = None
+    expenses: list[dict], budget: Decimal, period: str, rollover: bool, when: date | None = None, excluded=None
 ) -> dict | None:
-    """Current-period budget status honouring period + rollover."""
+    """Current-period budget status honouring period + rollover.
+
+    Spending in the `excluded` categories is left out everywhere here: the spent amount, the
+    rollover from earlier periods and the projection."""
     if not budget:
         return None
+    expenses = without_categories(expenses, excluded)
     period = period if period in BUDGET_PERIODS else "Monthly"
     today = when or date.today()
     start, end, label, total_days = current_period_range(period, today)

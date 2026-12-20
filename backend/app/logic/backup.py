@@ -151,6 +151,7 @@ def build_backup(db: Session, user: models.User) -> tuple[bytes, dict]:
             "shops": opts.shops, "base_currency": opts.base_currency, "display_currency": opts.display_currency,
             "alert_digest_enabled": bool(opts.alert_digest_enabled), "budget_period": opts.budget_period,
             "budget_rollover": bool(opts.budget_rollover),
+            "budget_excluded_categories": list(opts.budget_excluded_categories or []),
         },
         "budgets": [
             {"category": b.category, "amount": _n(b.amount), "currency": b.currency}
@@ -253,6 +254,7 @@ class OptionsIn(_Row):
     alert_digest_enabled: bool = True
     budget_period: str = Field(default="Monthly", max_length=20)
     budget_rollover: bool = False
+    budget_excluded_categories: list[str] = Field(default_factory=list, max_length=500)
 
     @field_validator("base_currency", "display_currency", mode="before")
     @classmethod

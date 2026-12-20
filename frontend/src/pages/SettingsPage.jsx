@@ -6,6 +6,7 @@ import Switch from '../components/Switch.jsx'
 import GoogleConfirmButton, { GOOGLE_CLIENT_ID } from '../components/GoogleConfirmButton.jsx'
 import { useState } from 'react'
 import GroupsPage from './GroupsPage.jsx'
+import BudgetSettings from '../components/BudgetSettings.jsx'
 import {
   saveAlertDigest,
   changePassword,
@@ -21,7 +22,7 @@ import {
 } from '../api/client.js'
 import { setDisplayCurrency } from '../format.js'
 
-const TABS = ['account', 'spaces', 'data']
+const TABS = ['account', 'spaces', 'budget', 'data']
 
 function ChipList({ items, onDelete }) {
   if (!items || items.length === 0) return <p className="muted-note">None yet.</p>
@@ -69,6 +70,7 @@ export default function SettingsPage({
   onDeleteAccount,
   onExport,
   spaces,
+  budget,
   initialTab = 'account',
 }) {
   const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'account')
@@ -144,6 +146,11 @@ export default function SettingsPage({
         {spaces && (
           <button className={tab === 'spaces' ? 'tab active' : 'tab'} onClick={() => setTab('spaces')}>
             Spaces &amp; sharing
+          </button>
+        )}
+        {budget && (
+          <button className={tab === 'budget' ? 'tab active' : 'tab'} onClick={() => setTab('budget')}>
+            Budget
           </button>
         )}
         <button className={tab === 'data' ? 'tab active' : 'tab'} onClick={() => setTab('data')}>
@@ -222,6 +229,8 @@ export default function SettingsPage({
       )}
 
       {tab === 'spaces' && spaces && <GroupsPage embedded {...spaces} onError={onError} />}
+
+      {tab === 'budget' && budget && <BudgetSettings {...budget} categories={options.categories} />}
 
       {tab === 'data' && (
         <>

@@ -69,6 +69,9 @@ class UserOptions(Base):
     alert_digest_enabled = Column(Boolean, nullable=False, default=True, server_default=expression.true())
     budget_period = Column(String, nullable=False, default="Monthly")
     budget_rollover = Column(Boolean, nullable=False, default=False)
+    # Categories left out of the OVERALL budget (e.g. "Trip"); NULL/empty = every category counts.
+    # Category budgets are unaffected: a budget set on a category always measures that category.
+    budget_excluded_categories = Column(JSON, nullable=True, default=list)
 
 
 

@@ -3352,3 +3352,7 @@ label.link-btn input[type='file'] {
 .sub-list li { margin: 0.35rem 0; }
 .sub-actions { white-space: nowrap; }
 @media (max-width: 640px) { .sub-actions { white-space: normal; } }
+
+.budget-settings-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.8rem; margin: 0.6rem 0; }
+.budget-category-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.4rem 1rem; margin: 0.6rem 0; }
+.budget-category-option { margin: 0; }

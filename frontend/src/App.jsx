@@ -135,7 +135,6 @@ export default function App() {
               periodStatus={data.periodStatus}
               budgetRisk={data.budgetRisk}
               budgetConfig={data.budgetConfig}
-              onSetBudgetConfig={budgetHandlers.handleSetBudgetConfig}
               groups={data.groups}
               trips={data.trips}
               dashboardScope={data.dashboardScope}
@@ -232,6 +231,16 @@ export default function App() {
               onError={data.setError}
               onDeleteAccount={auth.handleDeleteAccount}
               onExport={expense.handleExport}
+              budget={{
+                budgets: data.budgets,
+                periodStatus: data.periodStatus,
+                budgetConfig: data.budgetConfig,
+                currencies: data.options.currencies,
+                displayCurrency: data.options.display_currency,
+                onSetBudget: budgetHandlers.handleSetBudget,
+                onDeleteBudget: budgetHandlers.handleDeleteBudget,
+                onSetBudgetConfig: budgetHandlers.handleSetBudgetConfig,
+              }}
               spaces={{
                 groups: data.groups,
                 currencies: data.options.currencies,

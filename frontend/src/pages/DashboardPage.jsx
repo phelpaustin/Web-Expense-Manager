@@ -8,7 +8,6 @@ import ScopePicker from '../components/ScopePicker.jsx'
 import BudgetRiskPanel from '../components/BudgetRiskPanel.jsx'
 import { SpendingTrendChart } from '../components/Charts.jsx'
 import MonthDetailDialog from '../components/MonthDetailDialog.jsx'
-const TOTAL_BUDGET_KEY = '__total_monthly__'
 
 export default function DashboardPage({
   currencies = [],
@@ -22,7 +21,6 @@ export default function DashboardPage({
   periodStatus,
   budgetRisk,
   budgetConfig,
-  onSetBudgetConfig,
   groups,
   trips,
   dashboardScope,
@@ -34,31 +32,29 @@ export default function DashboardPage({
 }) {
   const [budgetFormOpen, setBudgetFormOpen] = useState(false)
   const [detailMonth, setDetailMonth] = useState(null)
-  const [budgetType, setBudgetType] = useState('total')
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetAmount, setNewBudgetAmount] = useState('')
   const [newBudgetCurrency, setNewBudgetCurrency] = useState('')
   const [savingBudget, setSavingBudget] = useState(false)
   const [budgetFormError, setBudgetFormError] = useState('')
-  const hasTotalBudget = Boolean(periodStatus)
+  const excludedCategories = (budgetConfig && budgetConfig.excluded_categories) || []
   const showBudgetForm = budgets.length === 0 || budgetFormOpen
 
   async function handleAddBudget(event) {
     event.preventDefault()
     setBudgetFormError('')
 
-    const selectedBudgetType = hasTotalBudget ? 'category' : budgetType
-    const category = selectedBudgetType === 'total' ? TOTAL_BUDGET_KEY : newBudgetCategory.trim()
+    const category = newBudgetCategory.trim()
     const amount = Number(newBudgetAmount)
-    if (selectedBudgetType === 'category' && !category) {
+    if (!category) {
       setBudgetFormError('Enter a category name.')
       return
     }
-    if (selectedBudgetType === 'category' && category.toLowerCase() === 'total') {
-      setBudgetFormError('“Total” is reserved for the overall budget.')
+    if (category.toLowerCase() === 'total') {
+      setBudgetFormError('“Total” is reserved for the overall budget (set it in the Budget tab of Settings).')
       return
     }
-    if (selectedBudgetType === 'category' && budgets.some((budget) => budget.category.toLowerCase() === category.toLowerCase())) {
+    if (budgets.some((budget) => budget.category.toLowerCase() === category.toLowerCase())) {
       setBudgetFormError('A budget already exists for that category. Edit its amount in the list above.')
       return
     }
@@ -135,26 +131,9 @@ export default function DashboardPage({
         <section className="panel">
           <div className="period-header">
             <h2>🎯 {periodStatus.label} budget</h2>
-            <div className="period-controls">
-              <select
-                value={budgetConfig.period}
-                onChange={(e) => onSetBudgetConfig(e.target.value, budgetConfig.rollover)}
-              >
-                {['Weekly', 'Monthly', 'Annual'].map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-              <label className="checkbox-label">
-                <input
-                  type="checkbox"
-                  checked={budgetConfig.rollover}
-                  onChange={(e) => onSetBudgetConfig(budgetConfig.period, e.target.checked)}
-                />
-                Rollover
-              </label>
-            </div>
+            <Link className="ghost-btn" to="/settings?tab=budget">
+              Budget settings
+            </Link>
           </div>
           <div className="period-value">
             {money(periodStatus.spent)}{' '}
@@ -169,6 +148,11 @@ export default function DashboardPage({
               }}
             />
           </div>
+          {excludedCategories.length > 0 && (
+            <p className="muted-note" data-testid="budget-excluded-note">
+              Not counted towards this budget: {excludedCategories.join(', ')}.
+            </p>
+          )}
           <TrendMeta trends={trends} />
         </section>
       )}
@@ -191,11 +175,14 @@ export default function DashboardPage({
             )}
           </div>
           {budgets.length === 0 && (
-            <p className="budget-setup-copy">Set an overall limit or create your first category budget.</p>
+            <p className="budget-setup-copy">
+              Create your first category budget, or set an overall limit in <Link to="/settings?tab=budget">budget settings</Link>.
+            </p>
           )}
           {budgets.map((b) => {
-            const isComputedTotal = b.category === 'Total' && !hasTotalBudget
-            const key = b.category === 'Total' ? TOTAL_BUDGET_KEY : b.category
+            // The Total row is read-only here: the overall budget is set in Settings → Budget.
+            const isTotal = b.category === 'Total'
+            const key = b.category
             return (
               <div key={b.category} className={b.category === 'Total' ? 'budget-row total' : 'budget-row'}>
                 <span className="budget-name">{b.category}</span>
@@ -212,7 +199,7 @@ export default function DashboardPage({
                   {b.pct}%
                 </span>
                 <span className="budget-amt">{money(b.spent)} spent</span>
-                {isComputedTotal ? (
+                {isTotal ? (
                   <span className="budget-amt">{money(b.budget)} total</span>
                 ) : (
                   <input
@@ -231,7 +218,7 @@ export default function DashboardPage({
                     }}
                   />
                 )}
-                {!isComputedTotal && (
+                {!isTotal && (
                   <button className="delete-btn" onClick={() => onDeleteBudget(key)} title="Delete budget">
                     ✕
                   </button>
@@ -242,31 +229,16 @@ export default function DashboardPage({
           {showBudgetForm && (
             <form className="budget-create-form" onSubmit={handleAddBudget}>
               <label className="budget-create-field">
-                Budget type
-                <select
-                  value={hasTotalBudget ? 'category' : budgetType}
-                  onChange={(event) => {
-                    setBudgetType(event.target.value)
-                    setBudgetFormError('')
-                  }}
-                >
-                  {!hasTotalBudget && <option value="total">Overall budget</option>}
-                  <option value="category">Category budget</option>
-                </select>
+                Category
+                <input
+                  type="text"
+                  value={newBudgetCategory}
+                  onChange={(event) => setNewBudgetCategory(event.target.value)}
+                  placeholder="e.g. Groceries"
+                  maxLength={100}
+                  required
+                />
               </label>
-              {(hasTotalBudget || budgetType === 'category') && (
-                <label className="budget-create-field">
-                  Category
-                  <input
-                    type="text"
-                    value={newBudgetCategory}
-                    onChange={(event) => setNewBudgetCategory(event.target.value)}
-                    placeholder="e.g. Groceries"
-                    maxLength={100}
-                    required
-                  />
-                </label>
-              )}
               <label className="budget-create-field">
                 Budget amount
                 <input

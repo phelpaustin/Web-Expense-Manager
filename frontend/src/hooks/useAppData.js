@@ -32,6 +32,9 @@ const EMPTY_OPTIONS = { categories: [], subcategories: {}, units: [], shops: [],
 // Owns every piece of data App.jsx fetches on load/mutation, plus the
 // dashboard scope selector. Each domain handler hook calls loadAll(parts) after a
 // mutation, naming just the data that mutation can have changed.
+// excluded_categories: categories left out of the overall budget (none = every category counts).
+const EMPTY_BUDGET_CONFIG = { period: 'Monthly', rollover: false, excluded_categories: [] }
+
 export function useAppData() {
   const [summary, setSummary] = useState(null)
   const [trends, setTrends] = useState(null)
@@ -46,7 +49,7 @@ export function useAppData() {
   const [metrics, setMetrics] = useState(null)
   const [periodStatus, setPeriodStatus] = useState(null)
   const [budgetRisk, setBudgetRisk] = useState(null)
-  const [budgetConfig, setBudgetConfigState] = useState({ period: 'Monthly', rollover: false })
+  const [budgetConfig, setBudgetConfigState] = useState(EMPTY_BUDGET_CONFIG)
   const [alerts, setAlerts] = useState([])
   const [trips, setTrips] = useState([])
   const [groups, setGroups] = useState([])
@@ -144,7 +147,7 @@ export function useAppData() {
     setMetrics(null)
     setPeriodStatus(null)
     setBudgetRisk(null)
-    setBudgetConfigState({ period: 'Monthly', rollover: false })
+    setBudgetConfigState(EMPTY_BUDGET_CONFIG)
     setAlerts([])
     setTrips([])
     setGroups([])

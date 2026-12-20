@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.aliases import load_alias_maps
-from app.api.budgets import fetch_budgets
+from app.api.budgets import excluded_categories, fetch_budgets
 from app.api.options import get_or_create_options
 from app.api.expenses import fetch_expenses_in_reporting_currency
 from app.core.config import settings
@@ -47,11 +47,12 @@ def _alerts_for_user(
         budgets = fetch_budgets(db, user_id)
     opts = get_or_create_options(db, user_id)
 
-    category_statuses = budgets_logic.calculate_budget_status(expenses, budgets)
+    excluded = excluded_categories(opts)
+    category_statuses = budgets_logic.calculate_budget_status(expenses, budgets, excluded=excluded)
     period_status = budgets_logic.period_budget_status(
-        expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover
+        expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover, excluded=excluded
     )
-    risk = budget_risk_logic.budget_risk(expenses, category_statuses, period_status)
+    risk = budget_risk_logic.budget_risk(expenses, category_statuses, period_status, excluded=excluded)
     alerts = alerts_logic.generate_alerts(category_statuses, period_status, risk)
     if include_prices:
         item_aliases, shop_aliases = load_alias_maps(db, user_id)

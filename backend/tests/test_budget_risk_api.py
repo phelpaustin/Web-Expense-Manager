@@ -46,7 +46,7 @@ def on_the_10th(monkeypatch):
     """Judge risk as of the 10th of the real current month, so the answer doesn't depend on the day the tests run."""
     real = br.budget_risk
     fixed = dt.date.today().replace(day=10)
-    monkeypatch.setattr(br, "budget_risk", lambda expenses, categories, period, today=None: real(expenses, categories, period, today=fixed))
+    monkeypatch.setattr(br, "budget_risk", lambda expenses, categories, period, today=None, excluded=None: real(expenses, categories, period, today=fixed, excluded=excluded))
 
 
 # --- the endpoint --------------------------------------------------------------------------------

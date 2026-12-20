@@ -17,6 +17,7 @@ from app.api.expenses import fetch_expenses_in_reporting_currency
 from app.logic import budgets as budgets_logic
 from app.logic import budget_risk as budget_risk_logic
 from app.logic.budgets import TOTAL_BUDGET_KEY
+from app.logic.taxonomy import category_key, clean_category, find_existing
 
 router = APIRouter()
 
@@ -36,6 +37,28 @@ class BudgetSet(BaseModel):
 class BudgetConfig(BaseModel):
     period: str = "Monthly"
     rollover: bool = False
+    # Categories left out of the overall budget. None = leave the saved list as it is.
+    excluded_categories: list[Name] | None = Field(default=None, max_length=500)
+
+
+def excluded_categories(opts: models.UserOptions) -> list[str]:
+    """The categories the user left out of the overall budget (empty = every category counts)."""
+    return list(opts.budget_excluded_categories or [])
+
+
+def _config_payload(opts: models.UserOptions) -> dict:
+    return {"period": opts.budget_period, "rollover": opts.budget_rollover, "excluded_categories": excluded_categories(opts)}
+
+
+def _clean_excluded(opts: models.UserOptions, names: list[str]) -> list[str]:
+    """Each name in the spelling of the user's category list, one entry per category."""
+    listed = list(opts.categories or [])
+    result: dict[str, str] = {}
+    for name in names:
+        spelled = find_existing(listed, name) or clean_category(name)
+        if spelled:
+            result.setdefault(category_key(spelled), spelled)
+    return list(result.values())
 
 
 def _period_end(month: str | None) -> datetime.date | None:
@@ -144,6 +167,7 @@ def budgets_status(
         fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids),
         fetch_budgets(db, user.id, _period_end(month)),
         month,
+        excluded_categories(get_or_create_options(db, user.id)),
     )
 
 
@@ -152,8 +176,7 @@ def get_budget_config(
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
-    opts = get_or_create_options(db, user.id)
-    return {"period": opts.budget_period, "rollover": opts.budget_rollover}
+    return _config_payload(get_or_create_options(db, user.id))
 
 
 @router.put("/budgets/config")
@@ -165,8 +188,10 @@ def set_budget_config(
     opts = get_or_create_options(db, user.id)
     opts.budget_period = payload.period if payload.period in budgets_logic.BUDGET_PERIODS else "Monthly"
     opts.budget_rollover = bool(payload.rollover)
+    if payload.excluded_categories is not None:
+        opts.budget_excluded_categories = _clean_excluded(opts, payload.excluded_categories)
     db.commit()
-    return {"period": opts.budget_period, "rollover": opts.budget_rollover}
+    return _config_payload(opts)
 
 
 @router.get("/budgets/risk")
@@ -182,12 +207,16 @@ def budgets_risk(
     budget in its chosen period with rollover. Needs 4 earlier periods of history for an estimate.
     """
     opts = get_or_create_options(db, user.id)
+    excluded = excluded_categories(opts)
     budgets = fetch_budgets(db, user.id)
     expenses = fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids)
     return budget_risk_logic.budget_risk(
         expenses,
-        budgets_logic.calculate_budget_status(expenses, budgets, None),
-        budgets_logic.period_budget_status(expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover),
+        budgets_logic.calculate_budget_status(expenses, budgets, None, excluded),
+        budgets_logic.period_budget_status(
+            expenses, budgets.get(TOTAL_BUDGET_KEY), opts.budget_period, opts.budget_rollover, excluded=excluded
+        ),
+        excluded=excluded,
     )
 
 
@@ -201,5 +230,9 @@ def budgets_period_status(
     opts = get_or_create_options(db, user.id)
     total_budget = fetch_budgets(db, user.id).get(TOTAL_BUDGET_KEY)
     return budgets_logic.period_budget_status(
-        fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids), total_budget, opts.budget_period, opts.budget_rollover
+        fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids),
+        total_budget,
+        opts.budget_period,
+        opts.budget_rollover,
+        excluded=excluded_categories(opts),
     )
