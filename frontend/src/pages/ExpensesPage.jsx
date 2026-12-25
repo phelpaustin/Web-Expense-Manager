@@ -28,6 +28,7 @@ export default function ExpensesPage({
   onDelete,
   onBulkUpdate,
   onBulkCopy,
+  refreshKey = 0,
   options,
   trips,
   groups,
@@ -157,6 +158,14 @@ export default function ExpensesPage({
   useEffect(() => {
     refetch()
   }, [refetch])
+
+  // An undo changed expenses outside this page: pull the list again.
+  const seenRefreshKey = useRef(refreshKey)
+  useEffect(() => {
+    if (seenRefreshKey.current === refreshKey) return
+    seenRefreshKey.current = refreshKey
+    refetch()
+  }, [refreshKey, refetch])
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const currentPage = Math.min(page, totalPages)

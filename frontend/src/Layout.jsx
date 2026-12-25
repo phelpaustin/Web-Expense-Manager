@@ -1,4 +1,5 @@
 import CurrencySelect from './components/CurrencySelect.jsx'
+import UndoBar from './components/UndoBar.jsx'
 import MobileNav, { PHONE_QUERY } from './components/MobileNav.jsx'
 import { useMediaQuery } from './hooks/useMediaQuery.js'
 import { Fragment, Suspense, useState } from 'react'
@@ -85,7 +86,7 @@ function InsightsSubLinks() {
   )
 }
 
-export default function Layout({ user, onLogout, error, loading, alerts = [], options, onDisplayCurrencyChange, invitationCount = 0, onUploadReceipt }) {
+export default function Layout({ user, onLogout, error, loading, alerts = [], options, onDisplayCurrencyChange, invitationCount = 0, onUploadReceipt, undo }) {
   const phone = useMediaQuery(PHONE_QUERY)
   return (
     <div className={phone ? 'app-shell is-phone' : 'app-shell'}>
@@ -155,6 +156,7 @@ export default function Layout({ user, onLogout, error, loading, alerts = [], op
           <Outlet />
         </Suspense>
       </main>
+      {undo && <UndoBar undo={undo} />}
       {phone && (
         <MobileNav user={user} onLogout={onLogout} invitationCount={invitationCount} onUploadReceipt={onUploadReceipt} />
       )}

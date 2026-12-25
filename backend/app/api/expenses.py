@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pandas as pd
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import and_, func, or_
@@ -151,6 +152,11 @@ class ExpenseUpdate(PartialUpdate):
         return self
 
 
+# Far above what one person edits at once, but a hard stop on a runaway request.
+MAX_BULK_UPDATE = 5000
+MAX_BULK_RESTORE = MAX_BULK_UPDATE
+
+
 class ExpenseBulkChanges(PartialUpdate):
     """What "edit together" can set on many expenses at once. Amount, quantity, unit, date and
     currency are per-expense facts, so they are not offered. group_id may be null (move to personal)."""
@@ -164,6 +170,42 @@ class ExpenseBulkChanges(PartialUpdate):
     group_id: int | None = None
 
 
+class ExpenseRestoreValues(PartialUpdate):
+    """The values an undo puts back: what "edit together" can change, plus the trip days it may clear."""
+
+    not_nullable = frozenset({"category", "subcategory", "description", "shop", "brand"})
+    category: Name | None = None
+    subcategory: OptionalName | None = None
+    description: Text | None = None
+    shop: OptionalName | None = None
+    brand: OptionalName | None = None
+    group_id: int | None = None
+    covers_from: datetime.date | None = None
+    covers_to: datetime.date | None = None
+
+    @model_validator(mode="after")
+    def _covers_together(self):
+        given = {"covers_from", "covers_to"} & self.model_fields_set
+        if given and given != {"covers_from", "covers_to"}:
+            raise ValueError("send covers_from and covers_to together")
+        return self
+
+
+class ExpenseRestoreItem(BaseModel):
+    id: int
+    values: ExpenseRestoreValues
+
+    @model_validator(mode="after")
+    def _something_to_restore(self):
+        if not self.values.model_dump(exclude_unset=True):
+            raise ValueError("values must set at least one field")
+        return self
+
+
+class ExpenseBulkRestore(BaseModel):
+    items: list[ExpenseRestoreItem] = Field(min_length=1, max_length=MAX_BULK_RESTORE)
+
+
 class ExpenseBulkFilters(BaseModel):
     """The Expenses page's search & filter, so "everything that matches" can span several pages."""
 
@@ -174,10 +216,6 @@ class ExpenseBulkFilters(BaseModel):
     shop: str | None = None
     date_from: datetime.date | None = None
     date_to: datetime.date | None = None
-
-
-# Far above what one person edits at once, but a hard stop on a runaway request.
-MAX_BULK_UPDATE = 5000
 
 
 class ExpenseBulkUpdate(BaseModel):
@@ -674,11 +712,17 @@ def update_expenses_bulk(
             _refuse_orphaning(expense, data["group_id"])
 
     bills_by_owner: dict[int, set[int]] = {}
+    previous: list[dict] = []
     for expense in expenses:
         if expense.source_bill_id is not None and expense.user_id is not None:
             bills_by_owner.setdefault(expense.user_id, set()).add(expense.source_bill_id)
+        # What this expense held before, for "Undo": the fields being changed, and the trip days
+        # when a move to another space clears them.
+        before = {field: getattr(expense, field) for field in data}
         if "group_id" in data and data["group_id"] != expense.group_id:
+            before["covers_from"], before["covers_to"] = expense.covers_from, expense.covers_to
             expense.covers_from = expense.covers_to = None  # the days belonged to the old trip
+        previous.append({"id": expense.id, "values": before})
         for field, value in data.items():
             setattr(expense, field, value)
     db.commit()
@@ -690,7 +734,56 @@ def update_expenses_bulk(
     seen = {(e.category, e.subcategory, e.unit, e.shop) for e in expenses}
     for category, subcategory, unit, shop in seen:
         ensure_options(db, user.id, category, subcategory, unit, shop)
-    return {"updated": len(expenses)}
+    return {"updated": len(expenses), "previous": jsonable_encoder(previous)}
+
+
+@router.post("/expenses/bulk-restore")
+def restore_expenses_bulk(
+    payload: ExpenseBulkRestore,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Put back values an earlier edit changed ("Undo"). Expenses deleted since are skipped; every
+    permission is checked before anything changes, so a failure never leaves a half-restored set."""
+    items = list({item.id: item for item in payload.items}.values())
+    found: list[tuple[models.Expense, dict]] = []
+    skipped = 0
+    for item in items:
+        try:
+            expense = _get_visible_or_404(db, item.id, user.id)
+        except HTTPException as err:
+            if err.status_code != 404:
+                raise
+            skipped += 1
+            continue
+        found.append((expense, item.values.model_dump(exclude_unset=True)))
+
+    for expense, data in found:
+        _require_group_write_access(db, expense.group_id, user.id, expense.user_id, existing_expense=True)
+        if "group_id" in data:
+            _require_group_write_access(db, data["group_id"], user.id, expense.user_id, existing_expense=True)
+            _refuse_orphaning(expense, data["group_id"])
+        if data.get("covers_from") is not None:
+            target = data["group_id"] if "group_id" in data else expense.group_id
+            space = db.get(models.Group, target) if target is not None else None
+            if space is None or space.space_type != "trip":
+                raise HTTPException(status_code=422, detail="Days can only be set on an expense that is in a trip")
+
+    bills_by_owner: dict[int, set[int]] = {}
+    for expense, data in found:
+        if expense.source_bill_id is not None and expense.user_id is not None:
+            bills_by_owner.setdefault(expense.user_id, set()).add(expense.source_bill_id)
+        if "group_id" in data and data["group_id"] != expense.group_id and "covers_from" not in data:
+            expense.covers_from = expense.covers_to = None
+        for field, value in data.items():
+            setattr(expense, field, value)
+    db.commit()
+
+    for owner_id, bill_ids in bills_by_owner.items():
+        bill_sync.sync_user_bills(db, owner_id, bill_ids=sorted(bill_ids))
+    for category, subcategory, unit, shop in {(e.category, e.subcategory, e.unit, e.shop) for e, _ in found}:
+        ensure_options(db, user.id, category, subcategory, unit, shop)
+    return {"restored": len(found), "skipped": skipped}
 
 
 @router.post("/expenses/bulk-copy")

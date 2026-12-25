@@ -388,6 +388,15 @@ export function bulkUpdateExpenses(body) {
   })
 }
 
+// Put back what a bulk update replaced: the `previous` list it answered with.
+export function bulkRestoreExpenses(items) {
+  return request('/api/expenses/bulk-restore', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  })
+}
+
 export function deleteExpense(id) {
   return request(`/api/expenses/${id}`, { method: 'DELETE' })
 }

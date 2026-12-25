@@ -8,14 +8,18 @@ const EMPTY_INCOME = { date: '', source: '', note: '', amount: '', currency: '' 
 // Income feeds the dashboard's savings figures but nothing else.
 const INCOME_PARTS = [PART.INCOME, PART.DASHBOARD]
 
-export function useIncomeHandlers(loadAll, setError) {
+// offerUndo(label, run) is optional: it shows the "Undo" bar after a saved edit.
+export function useIncomeHandlers(loadAll, setError, offerUndo) {
   const [incomeForm, setIncomeForm] = useState(EMPTY_INCOME)
   const [savingIncome, setSavingIncome] = useState(false)
   // The id of the entry being edited, or null while the form adds a new one.
   const [editingIncomeId, setEditingIncomeId] = useState(null)
+  // The entry as it was when its edit began, for Undo.
+  const [incomeOriginal, setIncomeOriginal] = useState(null)
 
   function startEditIncome(row) {
     setEditingIncomeId(row.id)
+    setIncomeOriginal(row)
     setIncomeForm({
       date: row.date || '',
       source: row.source || '',
@@ -27,6 +31,7 @@ export function useIncomeHandlers(loadAll, setError) {
 
   function cancelEditIncome() {
     setEditingIncomeId(null)
+    setIncomeOriginal(null)
     setIncomeForm(EMPTY_INCOME)
   }
 
@@ -46,11 +51,26 @@ export function useIncomeHandlers(loadAll, setError) {
         note: incomeForm.note,
         currency: incomeForm.currency || undefined,
       }
-      if (editingIncomeId !== null) await updateIncome(editingIncomeId, entry)
+      const editedId = editingIncomeId
+      const original = editedId !== null && incomeOriginal && incomeOriginal.id === editedId ? incomeOriginal : null
+      if (editedId !== null) await updateIncome(editedId, entry)
       else await createIncome(entry)
       setEditingIncomeId(null)
+      setIncomeOriginal(null)
       setIncomeForm(EMPTY_INCOME)
       await loadAll(INCOME_PARTS)
+      if (offerUndo && original) {
+        offerUndo('Income updated.', async () => {
+          await updateIncome(editedId, {
+            date: original.date,
+            amount: Number(original.amount),
+            source: original.source || '',
+            note: original.note || '',
+            currency: original.currency || undefined,
+          })
+          await loadAll(INCOME_PARTS)
+        })
+      }
     } catch (err) {
       setError(err.message)
     } finally {

@@ -3356,3 +3356,11 @@ label.link-btn input[type='file'] {
 .budget-settings-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 0.8rem; margin: 0.6rem 0; }
 .budget-category-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.4rem 1rem; margin: 0.6rem 0; }
 .budget-category-option { margin: 0; }
+
+.undo-bar { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 0.75rem;
+  max-width: calc(100vw - 2rem); padding: 0.6rem 0.9rem; border-radius: var(--radius-sm); background: var(--text); color: var(--surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); font-size: 0.9rem; }
+.undo-bar-btn { border: 0; background: transparent; color: #b9c0ff; font: inherit; font-weight: 700; cursor: pointer; padding: 0.15rem 0.4rem; }
+.undo-bar-btn:disabled { opacity: 0.6; cursor: default; }
+.undo-bar-close { border: 0; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; font: inherit; padding: 0.15rem 0.3rem; }
+@media (max-width: 760px) { .undo-bar { bottom: 5.5rem; } }

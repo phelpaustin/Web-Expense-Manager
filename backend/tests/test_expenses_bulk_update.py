@@ -31,7 +31,7 @@ def test_changes_the_chosen_fields_on_every_id_and_nothing_else(client, make_use
     _, h = make_user()
     ids = [_expense(client, h, date=f"2026-0{m}-28") for m in (1, 2, 3)]
     r = _bulk(client, h, {"ids": ids, "changes": {"category": "Membership", "subcategory": "Union"}})
-    assert r.status_code == 200 and r.json() == {"updated": 3}
+    assert r.status_code == 200 and r.json()["updated"] == 3
     for i, m in zip(ids, (1, 2, 3)):
         row = _row(i)
         assert (row["category"], row["subcategory"]) == ("Membership", "Union")
@@ -44,7 +44,7 @@ def test_everything_matching_a_filter_is_changed_across_pages(client, make_user)
     other = _expense(client, h, shop="ICA", description="milk")
     r = _bulk(client, h, {"filters": {"search": "union", "date_from": "2026-02-01", "date_to": "2026-08-31"},
                           "changes": {"category": "Membership"}})
-    assert r.json() == {"updated": 7}  # Feb..Aug only
+    assert r.json()["updated"] == 7  # Feb..Aug only
     assert [_row(i)["category"] for i in union] == ["Uncategorized"] + ["Membership"] * 7 + ["Uncategorized"]
     assert _row(other)["category"] == "Uncategorized"
 
@@ -73,16 +73,16 @@ def test_an_editor_may_edit_only_their_own_in_a_space_and_nothing_changes_otherw
     r = _bulk(client, eh, {"ids": [mine, owners], "changes": {"category": "X"}})
     assert r.status_code == 403
     assert _row(mine)["category"] == "Uncategorized" and _row(owners)["category"] == "Uncategorized"
-    assert _bulk(client, eh, {"ids": [mine], "changes": {"category": "X"}}).json() == {"updated": 1}
+    assert _bulk(client, eh, {"ids": [mine], "changes": {"category": "X"}}).json()["updated"] == 1
 
 
 def test_can_move_many_into_a_space_and_back_to_personal(client, make_user):
     _, h = make_user()
     gid = client.post("/api/groups", json={"name": "Home"}, headers=h).json()["id"]
     ids = [_expense(client, h) for _ in range(3)]
-    assert _bulk(client, h, {"ids": ids, "changes": {"group_id": gid}}).json() == {"updated": 3}
+    assert _bulk(client, h, {"ids": ids, "changes": {"group_id": gid}}).json()["updated"] == 3
     assert {_row(i)["group_id"] for i in ids} == {gid}
-    assert _bulk(client, h, {"ids": ids, "changes": {"group_id": None}}).json() == {"updated": 3}
+    assert _bulk(client, h, {"ids": ids, "changes": {"group_id": None}}).json()["updated"] == 3
     assert {_row(i)["group_id"] for i in ids} == {None}
 
 
@@ -91,7 +91,7 @@ def test_never_touches_another_users_expenses_through_a_filter(client, make_user
     _, other = make_user()
     a = _expense(client, mine)
     b = _expense(client, other)
-    assert _bulk(client, mine, {"filters": {"search": "union"}, "changes": {"category": "Membership"}}).json() == {"updated": 1}
+    assert _bulk(client, mine, {"filters": {"search": "union"}, "changes": {"category": "Membership"}}).json()["updated"] == 1
     assert _row(a)["category"] == "Membership" and _row(b)["category"] == "Uncategorized"
 
 
@@ -111,7 +111,7 @@ def test_a_changed_shop_keeps_the_derived_bills_in_step(client, make_user):
     a = _add(client, h, amount="10", shop="ICA")
     b = _add(client, h, amount="20", shop="ICA")
     _add(client, h, amount="7", shop="Coop")
-    assert _bulk(client, h, {"ids": [a["id"], b["id"]], "changes": {"shop": "Coop"}}).json() == {"updated": 2}
+    assert _bulk(client, h, {"ids": [a["id"], b["id"]], "changes": {"shop": "Coop"}}).json()["updated"] == 2
     bills = _all_bills(client, h)  # each expense is its own purchase; the renamed ones follow their shop
     assert [bl["shop"] for bl in bills] == ["Coop", "Coop", "Coop"]
     assert sorted(D(str(bl["amount"])) for bl in bills) == [D("7"), D("10"), D("20")]

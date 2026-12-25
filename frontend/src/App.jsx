@@ -5,6 +5,7 @@ import Layout from './Layout.jsx'
 import { useAppData, EXPENSE_PARTS, PART } from './hooks/useAppData.js'
 import { useAuth } from './hooks/useAuth.js'
 import { useExpenseHandlers } from './hooks/useExpenseHandlers.js'
+import { useUndo } from './hooks/useUndo.js'
 import { useIncomeHandlers } from './hooks/useIncomeHandlers.js'
 import { useRecurringHandlers } from './hooks/useRecurringHandlers.js'
 import { useBillsHandlers } from './hooks/useBillsHandlers.js'
@@ -52,8 +53,9 @@ function InsightsRoute(props) {
 export default function App() {
   const data = useAppData()
   const auth = useAuth(data.loadAll, data.resetData, data.setError)
-  const expense = useExpenseHandlers(data.loadAll, data.setError)
-  const income = useIncomeHandlers(data.loadAll, data.setError)
+  const undo = useUndo(data.setError)
+  const expense = useExpenseHandlers(data.loadAll, data.setError, undo.offerUndo)
+  const income = useIncomeHandlers(data.loadAll, data.setError, undo.offerUndo)
   const recurring = useRecurringHandlers(data.loadAll, data.setError)
   const navigate = useNavigate()
   const bills = useBillsHandlers(data.loadAll, data.setError, navigate, !!auth.user)
@@ -117,6 +119,7 @@ export default function App() {
             onDisplayCurrencyChange={data.changeDisplayCurrency}
             invitationCount={invitationCount}
             onUploadReceipt={bills.actions.uploadBill}
+            undo={undo}
           />
         }
       >
@@ -170,6 +173,7 @@ export default function App() {
                 trips: data.trips,
                 groups: data.groups,
                 onError: data.setError,
+                refreshKey: undo.revision,
               }}
             />
           }

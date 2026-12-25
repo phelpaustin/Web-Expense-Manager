@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { createExpense, createExpensesBulk, updateExpense, deleteExpense, exportExpenses, bulkUpdateExpenses, bulkCopyExpenses } from '../api/client.js'
+import { createExpense, createExpensesBulk, updateExpense, deleteExpense, exportExpenses, bulkUpdateExpenses, bulkCopyExpenses, bulkRestoreExpenses } from '../api/client.js'
 import { EXPENSE_PARTS } from './useAppData.js'
 
 const EMPTY_FORM = {
@@ -23,11 +23,34 @@ export function positiveAmount(value) {
   return Number.isFinite(n) && n > 0 ? n : null
 }
 
-export function useExpenseHandlers(loadAll, setError) {
+// What an edit sends to put an expense back as it was (every field the single-edit form can change,
+// plus the brand and trip days it leaves alone).
+export function expenseRestoreBody(expense) {
+  return {
+    date: expense.date,
+    category: expense.category,
+    subcategory: expense.subcategory || '',
+    description: expense.description || '',
+    amount: Number(expense.amount),
+    quantity: Number(expense.quantity ?? 1) || 1,
+    unit: expense.unit || 'Count',
+    shop: expense.shop || '',
+    brand: expense.brand || '',
+    currency: expense.currency || undefined,
+    group_id: expense.group_id ?? null,
+    covers_from: expense.covers_from ?? null,
+    covers_to: expense.covers_to ?? null,
+  }
+}
+
+// offerUndo(label, run) is optional: it shows the "Undo" bar after a saved edit.
+export function useExpenseHandlers(loadAll, setError, offerUndo) {
   const [form, setForm] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [editForm, setEditForm] = useState(EMPTY_FORM)
+  // The expense as it was when its edit began, for Undo.
+  const [editOriginal, setEditOriginal] = useState(null)
 
   async function handleAdd(e) {
     e.preventDefault()
@@ -86,6 +109,13 @@ export function useExpenseHandlers(loadAll, setError) {
   async function handleBulkUpdate(body) {
     const result = await bulkUpdateExpenses(body)
     await loadAll(EXPENSE_PARTS)
+    const previous = result.previous || []
+    if (offerUndo && previous.length > 0) {
+      offerUndo(`Updated ${result.updated} expense${result.updated === 1 ? '' : 's'}.`, async () => {
+        await bulkRestoreExpenses(previous)
+        await loadAll(EXPENSE_PARTS)
+      })
+    }
     return result
   }
 
@@ -97,6 +127,7 @@ export function useExpenseHandlers(loadAll, setError) {
 
   function startEdit(expense) {
     setEditingId(expense.id)
+    setEditOriginal(expense)
     setEditForm({
       date: expense.date,
       category: expense.category,
@@ -113,6 +144,7 @@ export function useExpenseHandlers(loadAll, setError) {
 
   function cancelEdit() {
     setEditingId(null)
+    setEditOriginal(null)
     setEditForm(EMPTY_FORM)
   }
 
@@ -135,8 +167,15 @@ export function useExpenseHandlers(loadAll, setError) {
         currency: editForm.currency || undefined,
         group_id: editForm.group_id ? parseInt(editForm.group_id, 10) : null,
       })
+      const original = editOriginal && editOriginal.id === id ? editOriginal : null
       cancelEdit()
       await loadAll(EXPENSE_PARTS)
+      if (offerUndo && original) {
+        offerUndo('Expense updated.', async () => {
+          await updateExpense(id, expenseRestoreBody(original))
+          await loadAll(EXPENSE_PARTS)
+        })
+      }
     } catch (err) {
       setError(err.message)
     }
