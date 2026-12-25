@@ -1277,7 +1277,22 @@ button {
   padding: 0.25rem 0 0.4rem;
 }
 
+/* These buttons carry a text label ("✓ Save"), unlike the 28px icon-only buttons in a row, so they size to it. */
+.edit-actions .icon-btn {
+  width: auto;
+  height: 32px;
+  margin-left: 0;
+  padding: 0 0.8rem;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
 @media (max-width: 520px) {
+  .edit-actions {
+    flex-wrap: wrap;
+  }
+
   .edit-field--wide {
     grid-column: auto;
   }
