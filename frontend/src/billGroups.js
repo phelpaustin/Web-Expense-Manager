@@ -36,3 +36,17 @@ export function categorySummary(items) {
   const categories = new Set(items.map((e) => e.category || 'Uncategorized'))
   return categories.size === 1 ? [...categories][0] : `${categories.size} categories`
 }
+
+const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
+
+// The lines to load when the items of an already-filed bill are opened for editing. A purchase that
+// was entered as ONE line for the whole receipt (named after the shop, carrying the bill's full
+// amount) is the receipt total, not an item: loading it next to the real items would count the
+// receipt twice. Saving replaces all of the bill's current lines, so leaving it out removes it.
+export function itemsToEdit(existing, bill) {
+  if (existing.length !== 1) return existing
+  const [only] = existing
+  const wholeReceipt = Math.round(Number(only.amount) * 100) === Math.round(Number(bill.amount) * 100)
+  const namedAfterShop = sameName(only.description, bill.shop) || sameName(only.description, only.shop)
+  return wholeReceipt && namedAfterShop ? [] : existing
+}

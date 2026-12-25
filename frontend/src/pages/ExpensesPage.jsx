@@ -9,7 +9,7 @@ import ExpenseFilters from '../components/expenses/ExpenseFilters.jsx'
 import ExpensePager from '../components/expenses/ExpensePager.jsx'
 import LegacyGroupsPanel from '../components/expenses/LegacyGroupsPanel.jsx'
 import ExpenseTable from '../components/expenses/ExpenseTable.jsx'
-import { groupIntoBills } from '../billGroups.js'
+import { groupIntoBills, itemsToEdit } from '../billGroups.js'
 import OptionLists from '../components/expenses/OptionLists.jsx'
 import { EMPTY_BULK, KEEP } from '../components/expenses/shared.jsx'
 
@@ -405,7 +405,7 @@ export default function ExpensesPage({
     setItemisingBill({ ...bill, reitemise: true })
     setBillMode(true)
     setBillItems(
-      existing.map((e) => ({
+      itemsToEdit(existing, bill).map((e) => ({
         category: e.category,
         subcategory: e.subcategory || '',
         description: e.description || '',

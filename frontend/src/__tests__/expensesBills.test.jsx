@@ -257,6 +257,23 @@ describe('re-itemising an itemised bill', () => {
     expect(screen.getByRole('button', { name: /Cancel itemising/ })).toBeTruthy()
   })
 
+  it('does not load the whole-receipt line as an item, so the receipt is not counted twice', async () => {
+    const whole = ITEM(1, { description: 'ICA Nära', amount: 100, category: 'Groceries' })
+    client.fetchBillItems.mockImplementation(async () => [whole])
+    renderAt({ itemiseBill: ITEMISED_BILL })
+    await screen.findByRole('status')
+    await waitFor(() => expect(client.fetchBillItems).toHaveBeenCalledWith(88))
+    expect(screen.queryByText('Groceries', { selector: 'td' })).toBeNull()
+
+    fireEvent.change(screen.getByPlaceholderText('Category'), { target: { value: 'Food' } })
+    fireEvent.change(screen.getByPlaceholderText('Amount'), { target: { value: '24' } })
+    fireEvent.click(screen.getByRole('button', { name: /Add item/ }))
+
+    expect(await screen.findByText(/less than the receipt total/)).toBeTruthy() // 24 of 100, not 124
+    expect(screen.getByLabelText(/Receipt total/).value).toBe('100')
+    expect(screen.queryByText(/more than the receipt total/)).toBeNull()
+  })
+
   it('saves the edited list against the bill with replace=true', async () => {
     renderAt({ itemiseBill: ITEMISED_BILL })
     await screen.findByText('Soap')
