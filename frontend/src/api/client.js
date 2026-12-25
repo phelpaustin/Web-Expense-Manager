@@ -239,6 +239,15 @@ export function fetchDashboard(scope, spaceIds, { includeAlerts = true } = {}) {
   return request(`/api/dashboard${joined ? `?${joined}` : ''}`)
 }
 
+// The Overview spending trend and cash flow with some categories left out (income is never filtered).
+// Returns { trends, cash_flow }.
+export function fetchOverviewCharts({ exclude = [], scope, spaceIds } = {}) {
+  const parts = [scopeQuery(scope, spaceIds).replace(/^\?/, '')]
+  exclude.forEach((name) => parts.push(`exclude=${encodeURIComponent(name)}`))
+  const joined = parts.filter(Boolean).join('&')
+  return request(`/api/analytics/overview-charts${joined ? `?${joined}` : ''}`)
+}
+
 // What explains the change in spending versus the month before. `month` is 'YYYY-MM'; leave it
 // out for the last finished month.
 export function fetchCategoryChange({ month, scope, spaceIds } = {}) {

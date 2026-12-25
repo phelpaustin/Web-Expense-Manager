@@ -17,6 +17,8 @@ import SpendingMixPanel from '../components/SpendingMixPanel.jsx'
 import ForecastPanel from '../components/ForecastPanel.jsx'
 import { SpendingTrendChart, CashFlowChart } from '../components/Charts.jsx'
 import MonthDetailDialog from '../components/MonthDetailDialog.jsx'
+import CategoryFilter from '../components/CategoryFilter.jsx'
+import { useOverviewCharts } from '../useOverviewCharts.js'
 
 // Shops and Prices used to be pages of their own; they open inside the tab, as their own chunks.
 const ShopsPage = lazy(() => import('./ShopsPage.jsx'))
@@ -56,7 +58,15 @@ export default function InsightsPage({
     if (onTabChange) onTabChange(key)
   }
   const scopeKey = `${dashboardScope}|${(dashboardSpaceIds || []).join(',')}`
-  const hasCashFlow = metrics && metrics.cash_flow && metrics.cash_flow.length > 0
+  // Each chart has its own category filter. Unticked categories are left out of that chart only.
+  const [trendExcluded, setTrendExcluded] = useState([])
+  const [flowExcluded, setFlowExcluded] = useState([])
+  const trendView = useOverviewCharts({ excluded: trendExcluded, scope: dashboardScope, spaceIds: dashboardSpaceIds, refreshKey: trends })
+  const flowView = useOverviewCharts({ excluded: flowExcluded, scope: dashboardScope, spaceIds: dashboardSpaceIds, refreshKey: trends })
+  const categoryNames = categories.map((c) => c.category)
+  const shownTrends = trendView.active ? (trendView.data && trendView.data.trends) : trends
+  const shownCashFlow = flowView.active ? (flowView.data && flowView.data.cash_flow) : metrics && metrics.cash_flow
+  const hasCashFlow = (metrics && metrics.cash_flow && metrics.cash_flow.length > 0) || flowView.active
 
   return (
     <>
@@ -124,15 +134,26 @@ export default function InsightsPage({
 
           {trends && (
             <section className="panel">
-              <h2>📈 Spending trend</h2>
-              <SpendingTrendChart data={trends.monthly} onSelectMonth={setDetailMonth} />
-              <p className="chart-hint">Click a month to see its expenses and income.</p>
+              <div className="chart-head">
+                <h2>📈 Spending trend</h2>
+                <CategoryFilter categories={categoryNames} excluded={trendExcluded} onChange={setTrendExcluded} label="Spending trend categories" />
+              </div>
+              {trendView.error && <div className="auth-error" role="alert">{trendView.error}</div>}
+              {shownTrends ? (
+                <SpendingTrendChart data={shownTrends.monthly} onSelectMonth={setDetailMonth} />
+              ) : (
+                !trendView.error && <p className="chart-hint">Loading…</p>
+              )}
+              <p className="chart-hint">
+                Click a month to see its expenses and income.
+                {trendView.active && ' The details show every category.'}
+              </p>
               <div className="trend-meta">
-                {trends.change && (
+                {shownTrends && shownTrends.change && (
                   <span>
                     vs previous month:{' '}
-                    <strong className={describeChange(trends.change).className}>
-                      {describeChange(trends.change).arrow} {describeChange(trends.change).text}
+                    <strong className={describeChange(shownTrends.change).className}>
+                      {describeChange(shownTrends.change).arrow} {describeChange(shownTrends.change).text}
                     </strong>
                   </span>
                 )}
@@ -154,9 +175,20 @@ export default function InsightsPage({
 
           {hasCashFlow && (
             <section className="panel">
-              <h2>💸 Cash flow</h2>
-              <CashFlowChart data={metrics.cash_flow} onSelectMonth={setDetailMonth} />
-              <p className="chart-hint">Click a month to see its expenses and income.</p>
+              <div className="chart-head">
+                <h2>💸 Cash flow</h2>
+                <CategoryFilter categories={categoryNames} excluded={flowExcluded} onChange={setFlowExcluded} label="Cash flow categories" />
+              </div>
+              {flowView.error && <div className="auth-error" role="alert">{flowView.error}</div>}
+              {shownCashFlow ? (
+                <CashFlowChart data={shownCashFlow} onSelectMonth={setDetailMonth} />
+              ) : (
+                !flowView.error && <p className="chart-hint">Loading…</p>
+              )}
+              <p className="chart-hint">
+                Click a month to see its expenses and income.
+                {flowView.active && ' Income is not filtered by category, and the details show every category.'}
+              </p>
             </section>
           )}
 

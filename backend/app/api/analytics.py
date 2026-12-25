@@ -16,10 +16,13 @@ from app.api.expenses import (
     fetch_expenses_in_reporting_currency,
     fetch_expenses_in_reporting_currency_ex,
 )
+from app.api.income import fetch_income_in_reporting_currency
 from app.api.options import convert_rows, get_reporting_currency
 from app.logic import analytics as analytics_logic
 from app.logic import category_change as category_change_logic
 from app.logic import forecast as forecast_logic
+from app.logic import budgets as budgets_logic
+from app.logic import metrics as metrics_logic
 from app.logic import movers as movers_logic
 from app.logic import recurring_costs as recurring_costs_logic
 from app.logic import members as members_logic
@@ -56,6 +59,26 @@ def trends_payload(expenses: list[dict]) -> dict:
         # Month still in progress: excluded from the change above.
         "current_month": analytics_logic.current_month_key(),
     }
+
+
+@router.get("/analytics/overview-charts")
+def analytics_overview_charts(
+    exclude: list[str] = Query(default_factory=list, max_length=500),
+    scope: str | None = None,
+    space_ids: str | None = None,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """The Insights > Overview spending trend and cash flow with some categories left out.
+
+    `exclude` is repeated once per category (names may contain commas). Matching ignores case and
+    spacing and a blank category is "Uncategorized", as for the overall budget. Income is never
+    filtered: it has no category, so cash flow shows the chosen spending against all income.
+    With nothing excluded the result equals the dashboard's `trends` and `metrics.cash_flow`.
+    """
+    expenses = budgets_logic.without_categories(fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids), exclude)
+    income = fetch_income_in_reporting_currency(db, user.id)
+    return {"trends": trends_payload(expenses), "cash_flow": metrics_logic.summary(expenses, income)["cash_flow"]}
 
 
 @router.get("/analytics/categories")
