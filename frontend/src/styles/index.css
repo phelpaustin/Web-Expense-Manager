@@ -3364,3 +3364,13 @@ label.link-btn input[type='file'] {
 .undo-bar-btn:disabled { opacity: 0.6; cursor: default; }
 .undo-bar-close { border: 0; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; font: inherit; padding: 0.15rem 0.3rem; }
 @media (max-width: 760px) { .undo-bar { bottom: 5.5rem; } }
+
+.duplicate-fields { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; border: 0; padding: 0; margin: 0.8rem 0; }
+.duplicate-fields legend { font-weight: 600; margin-bottom: 0.4rem; padding: 0; }
+.duplicate-options { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 1rem; margin-bottom: 0.6rem; }
+.duplicate-options label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; }
+.duplicate-options label.checkbox-label { flex-direction: row; align-items: center; }
+.duplicate-toolbar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.8rem 0; }
+.duplicate-group { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 0.6rem 0.8rem; margin: 0.7rem 0; overflow-x: auto; }
+.duplicate-group-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1rem; margin-bottom: 0.4rem; }
+.duplicate-group tr.selected-row td { background: rgba(220, 70, 70, 0.1); }

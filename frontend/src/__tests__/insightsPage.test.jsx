@@ -61,9 +61,9 @@ function insights(props = {}) {
 }
 
 describe('Insights page', () => {
-  it('has seven tabs, opening on Overview unless told otherwise', () => {
+  it('has eight tabs, opening on Overview unless told otherwise', () => {
     insights()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Forecast', 'Categories', 'Report', 'Members', 'Shops', 'Prices'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Overview', 'Forecast', 'Categories', 'Report', 'Members', 'Shops', 'Prices', 'Duplicates'])
     expect(screen.getByRole('tab', { name: 'Overview', selected: true })).toBeTruthy()
   })
 

@@ -12,6 +12,7 @@ import UnusualPanel from '../components/UnusualPanel.jsx'
 import PatternsPanel from '../components/PatternsPanel.jsx'
 import ReportPanel from '../components/ReportPanel.jsx'
 import MembersPanel from '../components/MembersPanel.jsx'
+import DuplicateFinder from '../components/DuplicateFinder.jsx'
 import SpendingMixPanel from '../components/SpendingMixPanel.jsx'
 import ForecastPanel from '../components/ForecastPanel.jsx'
 import { SpendingTrendChart, CashFlowChart } from '../components/Charts.jsx'
@@ -22,7 +23,7 @@ const ShopsPage = lazy(() => import('./ShopsPage.jsx'))
 const PriceTrackerPage = lazy(() => import('./PriceTrackerPage.jsx'))
 
 // Shops and Prices look at everything, so the space picker would do nothing there.
-const SCOPED = ['overview', 'forecast', 'categories', 'report', 'members']
+const SCOPED = ['overview', 'forecast', 'categories', 'report', 'members', 'duplicates']
 
 // "Why, and what next?": the analysis that used to make the Dashboard one long page. The Dashboard keeps
 // "how am I doing right now".
@@ -210,6 +211,15 @@ export default function InsightsPage({
           scope={dashboardScope}
           spaceIds={dashboardSpaceIds}
           refreshKey={trends}
+        />
+      )}
+
+      {tab === 'duplicates' && (
+        <DuplicateFinder
+          key={`duplicates|${scopeKey}`}
+          scope={dashboardScope}
+          spaceIds={dashboardSpaceIds}
+          onChanged={onExpensesChanged}
         />
       )}
 

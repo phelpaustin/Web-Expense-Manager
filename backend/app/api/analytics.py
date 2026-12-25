@@ -10,7 +10,12 @@ from app.api.deps import get_current_user, get_user_group_ids
 from app.db.database import get_db
 from app.db import models
 from app.api.aliases import load_alias_maps
-from app.api.expenses import fetch_expenses, fetch_expenses_in_reporting_currency, fetch_expenses_in_reporting_currency_ex
+from app.api.expenses import (
+    _visible_expenses_query,
+    fetch_expenses,
+    fetch_expenses_in_reporting_currency,
+    fetch_expenses_in_reporting_currency_ex,
+)
 from app.api.options import convert_rows, get_reporting_currency
 from app.logic import analytics as analytics_logic
 from app.logic import category_change as category_change_logic
@@ -19,6 +24,7 @@ from app.logic import movers as movers_logic
 from app.logic import recurring_costs as recurring_costs_logic
 from app.logic import members as members_logic
 from app.logic import patterns as patterns_logic
+from app.logic import duplicate_finder as duplicate_finder_logic
 from app.logic import unusual as unusual_logic
 from app.logic import period_compare as period_compare_logic
 from app.logic import spending_mix as spending_mix_logic
@@ -254,6 +260,53 @@ def analytics_unusual(
         "currency": get_reporting_currency(db, user.id),
         "unconverted_count": unconverted,
     }
+
+
+# The most entries one search looks through; a search over more says so instead of guessing.
+DUPLICATE_FINDER_ROWS = 50000
+
+
+@router.get("/analytics/duplicate-finder")
+def analytics_duplicate_finder(
+    fields: str = Query(default="date,amount,shop", description="Comma-separated: date, amount, shop, description, category"),
+    date_from: datetime.date | None = None,
+    date_to: datetime.date | None = None,
+    ignore_same_receipt: bool = True,
+    scope: str | None = None,
+    space_ids: str | None = None,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Entries that have exactly the same values in every field you pick (e.g. date + amount + shop).
+
+    Amounts are compared as stored, in the entry's own currency. An entry with a blank shop,
+    description or category is not compared on that field. Nothing is changed.
+    """
+    try:
+        picked = duplicate_finder_logic.parse_fields(fields)
+    except ValueError as err:
+        raise HTTPException(status_code=422, detail=str(err))
+    query = _visible_expenses_query(db, user.id, scope, space_ids)
+    if query is None:
+        rows = []
+    else:
+        if date_from:
+            query = query.filter(models.Expense.date >= date_from)
+        if date_to:
+            query = query.filter(models.Expense.date <= date_to)
+        rows = query.order_by(models.Expense.id).limit(DUPLICATE_FINDER_ROWS + 1).all()
+    searched_everything = len(rows) <= DUPLICATE_FINDER_ROWS
+    expenses = [
+        {
+            "id": e.id, "date": e.date, "amount": e.amount, "currency": e.currency, "shop": e.shop or "",
+            "description": e.description or "", "category": e.category or "", "source_bill_id": e.source_bill_id,
+            "recurring": e.recurring_template_id is not None, "bill_total_only": bool(e.bill_total_only),
+        }
+        for e in rows[:DUPLICATE_FINDER_ROWS]
+    ]
+    result = duplicate_finder_logic.find_duplicates(expenses, picked, ignore_same_receipt)
+    result.update(fields=picked, searched=len(expenses), searched_everything=searched_everything)
+    return result
 
 
 @router.get("/analytics/patterns")

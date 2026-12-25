@@ -895,6 +895,27 @@ def update_expense(
     return expense
 
 
+def _delete_expenses(db: Session, expenses: list[models.Expense]) -> None:
+    """Delete these expenses and keep their bills in step: a bill whose recorded total goes returns to
+    "to itemise", and a bill made from expenses follows its items (it goes away with the last one)."""
+    bills_by_owner: dict[int, set[int]] = {}
+    for expense in expenses:
+        if expense.source_bill_id is not None and expense.user_id is not None:
+            bills_by_owner.setdefault(expense.user_id, set()).add(expense.source_bill_id)
+        if expense.source_bill_id is not None and expense.bill_total_only:
+            # The recorded total is gone, so the bill goes back to "to itemise" rather than
+            # claiming a spend that no longer exists.
+            db.query(models.PendingBill).filter(
+                models.PendingBill.id == expense.source_bill_id,
+                models.PendingBill.user_id == expense.user_id,
+                models.PendingBill.status == "total_only",
+            ).update({"status": "pending"}, synchronize_session=False)
+        db.delete(expense)
+    db.commit()
+    for owner_id, bill_ids in bills_by_owner.items():
+        bill_sync.sync_user_bills(db, owner_id, bill_ids=sorted(bill_ids))
+
+
 @router.delete("/expenses/{expense_id}", status_code=204)
 def delete_expense(
     expense_id: int,
@@ -903,22 +924,36 @@ def delete_expense(
 ):
     expense = _get_visible_or_404(db, expense_id, user.id)
     _require_group_write_access(db, expense.group_id, user.id, expense.user_id, existing_expense=True)
-    reopen_bill_id = expense.source_bill_id if expense.bill_total_only else None
-    linked_bill_id = expense.source_bill_id
-    owner_id = expense.user_id
-    db.delete(expense)
-    if reopen_bill_id is not None:
-        # The recorded total is gone, so the bill goes back to "to itemise" rather than
-        # claiming a spend that no longer exists.
-        db.query(models.PendingBill).filter(
-            models.PendingBill.id == reopen_bill_id,
-            models.PendingBill.user_id == owner_id,
-            models.PendingBill.status == "total_only",
-        ).update({"status": "pending"}, synchronize_session=False)
-    db.commit()
-    if linked_bill_id is not None and owner_id is not None:
-        # A bill made from expenses follows its items; it goes away with the last one.
-        bill_sync.sync_user_bills(db, owner_id, bill_ids=[linked_bill_id])
+    _delete_expenses(db, [expense])
+
+
+class ExpenseBulkDelete(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=MAX_BULK_UPDATE)
+
+
+@router.post("/expenses/bulk-delete")
+def delete_expenses_bulk(
+    payload: ExpenseBulkDelete,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Delete several expenses at once (for example the extra copies the duplicate finder found).
+
+    Ones that are gone already or that you can't see are skipped. Permissions are checked for all
+    before anything is deleted, so a refusal never leaves a half-done delete."""
+    found: list[models.Expense] = []
+    skipped = 0
+    for expense_id in dict.fromkeys(payload.ids):
+        try:
+            found.append(_get_visible_or_404(db, expense_id, user.id))
+        except HTTPException as err:
+            if err.status_code != 404:
+                raise
+            skipped += 1
+    for expense in found:
+        _require_group_write_access(db, expense.group_id, user.id, expense.user_id, existing_expense=True)
+    _delete_expenses(db, found)
+    return {"deleted": len(found), "skipped": skipped}
 
 
 @router.get("/expenses/summary")

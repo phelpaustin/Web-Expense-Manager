@@ -315,6 +315,24 @@ export function fetchMembers({ dateFrom, dateTo, scope, spaceIds } = {}) {
   return request(`/api/analytics/members${joined ? `?${joined}` : ''}`)
 }
 
+// Entries with exactly the same values in the picked fields (comma-separated: date, amount, shop, description, category).
+export function fetchDuplicateFinder({ fields, dateFrom, dateTo, ignoreSameReceipt = true, scope, spaceIds } = {}) {
+  const parts = [scopeQuery(scope, spaceIds).replace(/^\?/, ''), `fields=${encodeURIComponent(fields || '')}`]
+  if (dateFrom) parts.push(`date_from=${encodeURIComponent(dateFrom)}`)
+  if (dateTo) parts.push(`date_to=${encodeURIComponent(dateTo)}`)
+  parts.push(`ignore_same_receipt=${ignoreSameReceipt ? 'true' : 'false'}`)
+  return request(`/api/analytics/duplicate-finder?${parts.filter(Boolean).join('&')}`)
+}
+
+// Delete several expenses at once (the extra copies found by the duplicate finder).
+export function bulkDeleteExpenses(ids) {
+  return request('/api/expenses/bulk-delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ids }),
+  })
+}
+
 // Forecast of this month's baseline spending, with a range and a backtest.
 export function fetchForecast({ scope, spaceIds } = {}) {
   return request(`/api/analytics/forecast${scopeQuery(scope, spaceIds)}`)

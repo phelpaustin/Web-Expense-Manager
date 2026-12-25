@@ -7,6 +7,7 @@ export const INSIGHT_TABS = [
   { key: 'members', label: 'Members' },
   { key: 'shops', label: 'Shops' },
   { key: 'prices', label: 'Prices' },
+  { key: 'duplicates', label: 'Duplicates' },
 ]
 
 const INSIGHT_TAB_KEYS = INSIGHT_TABS.map((t) => t.key)

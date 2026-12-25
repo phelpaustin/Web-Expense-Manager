@@ -146,7 +146,7 @@ describe('Insights sub-links', () => {
   it('list every tab on Insights and mark the Overview by default', () => {
     renderLayout({}, '/insights')
     const links = within(group()).getAllByRole('link')
-    expect(links.map((l) => l.textContent)).toEqual(['Overview', 'Forecast', 'Categories', 'Report', 'Members', 'Shops', 'Prices'])
+    expect(links.map((l) => l.textContent)).toEqual(['Overview', 'Forecast', 'Categories', 'Report', 'Members', 'Shops', 'Prices', 'Duplicates'])
     expect(links[3].getAttribute('href')).toBe('/insights?tab=report')
     expect(links[0].getAttribute('aria-current')).toBe('page')
     expect(links.filter((l) => l.getAttribute('aria-current') === 'page')).toHaveLength(1)
