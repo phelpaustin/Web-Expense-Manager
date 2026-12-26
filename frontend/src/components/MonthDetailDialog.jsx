@@ -6,7 +6,7 @@ import { groupIntoBills, billTotal, categorySummary } from '../billGroups.js'
 import './monthDetail.css'
 import {
   monthRange, shiftMonth, monthTitle, currentMonthKey, incomeInMonth, totalsByCurrency, includesIncome, scopeFilters,
-  SORT_OPTIONS, DEFAULT_SORT, sortParams, sortGroups, sortIncome,
+  DEFAULT_SORT, nextSort, sortParams, sortGroups, sortIncome,
   editFormFor, expenseChanges, canEditExpense, tripCategoryIds, movableTrips, spaceName, moveChanges, movedMessage, copiedMessage,
 } from '../monthDetail.js'
 
@@ -27,6 +27,19 @@ async function loadMonthExpenses(range, scope, spaceIds, category, exclude, sort
     if (res.items.length === 0 || items.length >= total) break
   }
   return { items, total }
+}
+
+// A column heading you click to sort by; click again to flip ascending and descending.
+function SortTh({ label, field, sort, onSort, className }) {
+  const active = sort.field === field
+  return (
+    <th className={className} aria-sort={active ? (sort.order === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className="sort-btn" onClick={() => onSort(field)}>
+        {label}
+        <span aria-hidden="true">{active ? (sort.order === 'asc' ? ' ▲' : ' ▼') : ''}</span>
+      </button>
+    </th>
+  )
 }
 
 function Totals({ rows }) {
@@ -65,7 +78,8 @@ export default function MonthDetailDialog({
   const [moveChoice, setMoveChoice] = useState('')
   const [notice, setNotice] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
-  const [sortKey, setSortKey] = useState(DEFAULT_SORT)
+  const [sort, setSort] = useState(DEFAULT_SORT) // the expenses table
+  const [incomeSort, setIncomeSort] = useState(DEFAULT_SORT)
   const latest = useRef(0)
   const closeRef = useRef(null)
   const panelRef = useRef(null)
@@ -98,7 +112,7 @@ export default function MonthDetailDialog({
     }
     setState((s) => ({ ...s, loading: true, loaded: fresh ? false : s.loaded, error: null }))
     Promise.all([
-      loadMonthExpenses(range, scope, spaceIds, category, excludeCategories, sortKey),
+      loadMonthExpenses(range, scope, spaceIds, category, excludeCategories, sort),
       showIncome ? fetchIncome() : Promise.resolve([]),
     ])
       .then(([exp, inc]) => {
@@ -111,7 +125,7 @@ export default function MonthDetailDialog({
         if (request === latest.current) setState((s) => ({ ...s, loading: false, error: err.message || `Could not load ${emptyWhat === 'this month' ? 'this month' : 'these expenses'}.` }))
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, category, range.from, range.to, scope, idsKey, showIncome, reloadKey, excludeKey, sortKey])
+  }, [month, category, range.from, range.to, scope, idsKey, showIncome, reloadKey, excludeKey, sort.field, sort.order])
 
   useEffect(() => {
     const previous = document.activeElement
@@ -146,8 +160,8 @@ export default function MonthDetailDialog({
 
   const { loading, loaded, error, expenses, expenseTotal, income } = state
   // Items of one receipt show as a single line that opens to its items.
-  const billGroups = useMemo(() => sortGroups(groupIntoBills(expenses), sortKey), [expenses, sortKey])
-  const shownIncome = useMemo(() => sortIncome(income, sortKey), [income, sortKey])
+  const billGroups = useMemo(() => sortGroups(groupIntoBills(expenses), sort), [expenses, sort])
+  const shownIncome = useMemo(() => sortIncome(income, incomeSort), [income, incomeSort])
   const bills = billGroups.filter((g) => g.items.length > 1)
 
   async function afterChange() {
@@ -381,17 +395,9 @@ export default function MonthDetailDialog({
             <datalist id="month-detail-shops">
               {opts.shops.map((c) => <option key={c} value={c} />)}
             </datalist>
-            <div className="month-detail-sortbar">
-              <label>
-                Sort by{' '}
-                <select aria-label="Sort by" value={sortKey} onChange={(ev) => setSortKey(ev.target.value)}>
-                  {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-                </select>
-              </label>
-              {excludeCategories.length > 0 && (
-                <span className="muted-note" data-testid="month-left-out">Leaving out: {excludeCategories.join(', ')}</span>
-              )}
-            </div>
+            {excludeCategories.length > 0 && (
+              <p className="muted-note month-detail-sortbar" data-testid="month-left-out">Leaving out: {excludeCategories.join(', ')}</p>
+            )}
             <h3>
               Expenses ({expenseTotal}) <Totals rows={expenses} />
             </h3>
@@ -454,7 +460,13 @@ export default function MonthDetailDialog({
                           onChange={() => setSelected(allSelected ? new Set() : new Set(editable.map((e) => e.id)))}
                         />
                       </th>
-                      <th>Date</th><th>Description</th><th>Shop</th><th>Category</th><th className="num">Amount</th><th /></tr>
+                      <SortTh label="Date" field="date" sort={sort} onSort={(f) => setSort(nextSort(sort, f))} />
+                      <SortTh label="Description" field="description" sort={sort} onSort={(f) => setSort(nextSort(sort, f))} />
+                      <SortTh label="Shop" field="shop" sort={sort} onSort={(f) => setSort(nextSort(sort, f))} />
+                      <SortTh label="Category" field="category" sort={sort} onSort={(f) => setSort(nextSort(sort, f))} />
+                      <SortTh label="Amount" field="amount" sort={sort} onSort={(f) => setSort(nextSort(sort, f))} className="num" />
+                      <th />
+                    </tr>
                   </thead>
                   <tbody>
                     {billGroups.map((group) => {
@@ -523,7 +535,12 @@ export default function MonthDetailDialog({
                   <div className="month-detail-scroll">
                     <table className="table" data-testid="month-income">
                       <thead>
-                        <tr><th>Date</th><th>Source</th><th>Note</th><th className="num">Amount</th></tr>
+                        <tr>
+                          <SortTh label="Date" field="date" sort={incomeSort} onSort={(f) => setIncomeSort(nextSort(incomeSort, f))} />
+                          <SortTh label="Source" field="source" sort={incomeSort} onSort={(f) => setIncomeSort(nextSort(incomeSort, f))} />
+                          <SortTh label="Note" field="note" sort={incomeSort} onSort={(f) => setIncomeSort(nextSort(incomeSort, f))} />
+                          <SortTh label="Amount" field="amount" sort={incomeSort} onSort={(f) => setIncomeSort(nextSort(incomeSort, f))} className="num" />
+                        </tr>
                       </thead>
                       <tbody>
                         {shownIncome.map((r) => (

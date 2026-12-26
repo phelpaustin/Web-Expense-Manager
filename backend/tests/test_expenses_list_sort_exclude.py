@@ -57,3 +57,15 @@ def test_sort_applies_across_pages_and_rejects_unknown_values(client, make_user)
     assert [page1["items"][0]["id"], page2["items"][0]["id"]] == [ids["trip"], ids["tie"]]
     assert client.get("/api/expenses", params={"sort": "colour"}, headers=h).status_code == 422
     assert client.get("/api/expenses", params={"order": "sideways"}, headers=h).status_code == 422
+
+
+def test_sorts_by_text_columns_ignoring_case(client, make_user):
+    _, h = make_user()
+    a = _expense(client, h, category="Food", shop="coop", description="Zebra", date="2026-01-01")
+    b = _expense(client, h, category="Bills", shop="ICA", description="apple", date="2026-01-02")
+    c = _expense(client, h, category="Trip", shop="Axfood", description="Mango", date="2026-01-03")
+    ids = lambda **kw: [e["id"] for e in _list(client, h, **kw)["items"]]
+    assert ids(sort="description", order="asc") == [b, c, a]
+    assert ids(sort="description", order="desc") == [a, c, b]
+    assert ids(sort="shop", order="asc") == [c, a, b]
+    assert ids(sort="category", order="asc") == [b, a, c]

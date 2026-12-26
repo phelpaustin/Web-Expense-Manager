@@ -133,39 +133,49 @@ export function movedMessage(count, choice, trips) {
   return `Moved ${count} ${noun} to ${name || 'the trip'}.`
 }
 
-// How the month window orders its lines. The server sorts the expenses it sends (so a long month's
-// biggest or smallest come first); the window re-orders purchases (bills) by their total.
-export const SORT_OPTIONS = [
-  { key: 'date-desc', label: 'Date, newest first', sort: 'date', order: 'desc' },
-  { key: 'date-asc', label: 'Date, oldest first', sort: 'date', order: 'asc' },
-  { key: 'amount-desc', label: 'Amount, highest first', sort: 'amount', order: 'desc' },
-  { key: 'amount-asc', label: 'Amount, lowest first', sort: 'amount', order: 'asc' },
-]
-export const DEFAULT_SORT = 'date-desc'
+// Clicking a column heading of the month window sorts by it. The server sorts the expenses it sends (so
+// a long month's biggest or first come first); the window re-orders purchases (bills) the same way.
+export const DEFAULT_SORT = { field: 'date', order: 'desc' }
 
-export function sortParams(key) {
-  const option = SORT_OPTIONS.find((o) => o.key === key) || SORT_OPTIONS[0]
-  return { sort: option.sort, order: option.order }
+// The first click on a column; text starts A to Z, dates and amounts start with the latest/biggest.
+const FIRST_ORDER = { date: 'desc', amount: 'desc', description: 'asc', shop: 'asc', category: 'asc', source: 'asc', note: 'asc' }
+
+// Clicking the column that is already sorted flips the order; another column starts fresh.
+export function nextSort(current, field) {
+  if (current.field === field) return { field, order: current.order === 'asc' ? 'desc' : 'asc' }
+  return { field, order: FIRST_ORDER[field] || 'asc' }
+}
+
+export function sortParams(sort) {
+  return { sort: sort.field, order: sort.order }
 }
 
 const cents = (value) => Math.round(Number(value || 0) * 100)
+const text = (value) => String(value || '').toLowerCase()
 
-// Purchases ordered by amount (a bill by its total); date orders keep the server's order.
-export function sortGroups(groups, key) {
-  const { sort, order } = sortParams(key)
-  if (sort !== 'amount') return groups
-  const total = (g) => g.items.reduce((sum, e) => sum + cents(e.amount), 0)
-  const sign = order === 'asc' ? 1 : -1
-  return [...groups].sort((a, b) => sign * (total(a) - total(b)))
+// What a purchase shows in each column: a bill's line has the shop, its item count and its categories.
+function groupValue(group, field) {
+  const single = group.items.length === 1
+  switch (field) {
+    case 'amount': return group.items.reduce((sum, e) => sum + cents(e.amount), 0)
+    case 'description': return text(single ? group.items[0].description : group.shop || group.items[0].description)
+    case 'shop': return text(group.shop)
+    case 'category': return text(single ? group.items[0].category : new Set(group.items.map((e) => e.category)).size === 1 ? group.items[0].category : `${new Set(group.items.map((e) => e.category)).size} categories`)
+    default: return null
+  }
 }
 
-export function sortIncome(rows, key) {
-  const { sort, order } = sortParams(key)
-  const sign = order === 'asc' ? 1 : -1
-  const by = sort === 'amount' ? (r) => cents(r.amount) : (r) => String(r.date)
-  return [...rows].sort((a, b) => {
-    const x = by(a)
-    const y = by(b)
-    return x === y ? 0 : sign * (x < y ? -1 : 1)
-  })
+const compare = (x, y) => (x === y ? 0 : x < y ? -1 : 1)
+
+// Purchases re-ordered by the chosen column; date orders keep the server's order.
+export function sortGroups(groups, sort) {
+  if (sort.field === 'date') return groups
+  const sign = sort.order === 'asc' ? 1 : -1
+  return [...groups].sort((a, b) => sign * compare(groupValue(a, sort.field), groupValue(b, sort.field)))
+}
+
+export function sortIncome(rows, sort) {
+  const sign = sort.order === 'asc' ? 1 : -1
+  const by = sort.field === 'amount' ? (r) => cents(r.amount) : sort.field === 'date' ? (r) => String(r.date) : (r) => text(r[sort.field])
+  return [...rows].sort((a, b) => sign * compare(by(a), by(b)))
 }

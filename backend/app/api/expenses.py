@@ -482,7 +482,7 @@ def list_expenses(
     shop: str | None = None,
     date_from: datetime.date | None = None,
     date_to: datetime.date | None = None,
-    sort: Literal["date", "amount"] = "date",
+    sort: Literal["date", "amount", "description", "shop", "category"] = "date",
     order: Literal["asc", "desc"] = "desc",
     page: int = 1,
     page_size: int = 25,
@@ -501,10 +501,13 @@ def list_expenses(
 
     q = _apply_list_filters(q, search, category, shop, date_from, date_to, exclude_category)
 
-    # Newest first unless asked otherwise; amount order falls back to newest first for equal amounts.
-    primary = models.Expense.amount if sort == "amount" else models.Expense.date
+    # Newest first unless asked otherwise; any other order falls back to newest first for equal values.
+    if sort in ("description", "shop", "category"):
+        primary = func.lower(func.coalesce(getattr(models.Expense, sort), ""))  # text sorts ignore case
+    else:
+        primary = models.Expense.amount if sort == "amount" else models.Expense.date
     first = primary.asc() if order == "asc" else primary.desc()
-    ties = (models.Expense.date.desc(), models.Expense.id.desc()) if sort == "amount" else (
+    ties = (models.Expense.date.desc(), models.Expense.id.desc()) if sort != "date" else (
         (models.Expense.id.asc(),) if order == "asc" else (models.Expense.id.desc(),)
     )
 
