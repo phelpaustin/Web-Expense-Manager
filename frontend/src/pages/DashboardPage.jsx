@@ -1,5 +1,8 @@
 import CurrencySelect from '../components/CurrencySelect.jsx'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { fetchDashboard } from '../api/client.js'
+import DashboardPeriodPicker from '../components/DashboardPeriodPicker.jsx'
+import { asOfFor, periodTitle } from '../dashboardPeriod.js'
 import { Link } from 'react-router-dom'
 import { STATUS_COLORS } from '../constants.js'
 import { money } from '../format.js'
@@ -9,17 +12,37 @@ import BudgetRiskPanel from '../components/BudgetRiskPanel.jsx'
 import { SpendingTrendChart } from '../components/Charts.jsx'
 import MonthDetailDialog from '../components/MonthDetailDialog.jsx'
 
+// The dashboard as of an earlier day. Nothing is fetched while asOf is null (the live numbers come in as props).
+function usePastDashboard({ asOf, scope, spaceIds, refreshKey }) {
+  const [state, setState] = useState({ data: null, error: null, key: null })
+  const latest = useRef(0)
+  const idsKey = (spaceIds || []).join(',')
+  const key = `${asOf}|${scope}|${idsKey}`
+
+  useEffect(() => {
+    if (!asOf) return undefined
+    const request = ++latest.current
+    fetchDashboard(scope, spaceIds, { includeAlerts: false, asOf })
+      .then((data) => { if (request === latest.current) setState({ data, error: null, key }) })
+      .catch((err) => { if (request === latest.current) setState({ data: null, error: err.message, key }) })
+    return () => { latest.current += 1 }
+  }, [key, refreshKey])
+
+  if (!asOf) return { data: null, error: null }
+  return state.key === key ? { data: state.data, error: state.error } : { data: null, error: null }
+}
+
 export default function DashboardPage({
   currencies = [],
   displayCurrency,
-  summary,
-  budgets,
-  trends,
+  summary: liveSummary,
+  budgets: liveBudgets,
+  trends: liveTrends,
   onSetBudget,
   onDeleteBudget,
-  metrics,
-  periodStatus,
-  budgetRisk,
+  metrics: liveMetrics,
+  periodStatus: livePeriodStatus,
+  budgetRisk: liveBudgetRisk,
   budgetConfig,
   groups,
   trips,
@@ -32,6 +55,20 @@ export default function DashboardPage({
 }) {
   const [budgetFormOpen, setBudgetFormOpen] = useState(false)
   const [detailMonth, setDetailMonth] = useState(null)
+  // The period shown: the live dashboard, or what it looked like at the end of an earlier year/month.
+  const [view, setView] = useState(() => ({ year: new Date().getFullYear(), month: 0 }))
+  const asOf = asOfFor(view.year, view.month)
+  const past = usePastDashboard({ asOf, scope: dashboardScope, spaceIds: dashboardSpaceIds, refreshKey: liveBudgets })
+  const showingPast = asOf !== null
+  const waiting = showingPast && !past.data
+  const shown = showingPast && past.data ? past.data : null
+  const summary = shown ? shown.summary : liveSummary
+  const budgets = shown ? shown.budgets : liveBudgets
+  const trends = shown ? shown.trends : liveTrends
+  const metrics = shown ? shown.metrics : liveMetrics
+  const periodStatus = shown ? shown.period_status : livePeriodStatus
+  const budgetRisk = shown ? shown.budget_risk : liveBudgetRisk
+  const pastTitle = periodTitle(view.year, view.month)
   const [newBudgetCategory, setNewBudgetCategory] = useState('')
   const [newBudgetAmount, setNewBudgetAmount] = useState('')
   const [newBudgetCurrency, setNewBudgetCurrency] = useState('')
@@ -93,6 +130,15 @@ export default function DashboardPage({
         onSetDashboardSpaceIds={onSetDashboardSpaceIds}
       />
 
+      <DashboardPeriodPicker monthly={liveTrends && liveTrends.monthly} year={view.year} month={view.month} onChange={setView} />
+      {showingPast && (
+        <p className="muted-note" data-testid="dashboard-as-of">
+          Showing the dashboard as it stood at the end of {pastTitle}: only spending and income up to then count.
+        </p>
+      )}
+      {past.error && <div className="auth-error" role="alert">{past.error}</div>}
+      {waiting && !past.error && <p className="subtitle">Loading {pastTitle}…</p>}
+
       {summary && summary.unconverted_count > 0 && (
         <div className="auth-error" role="alert">
           {summary.unconverted_count} expense{summary.unconverted_count === 1 ? '' : 's'} in a currency without
@@ -111,7 +157,7 @@ export default function DashboardPage({
           {metrics && (
             <>
               <div className="card">
-                <span className="card-label">Net this month</span>
+                <span className="card-label">{showingPast ? `Net in ${view.month === 0 ? 'December' : pastTitle.split(' ')[0]}` : 'Net this month'}</span>
                 <span className="card-value card-value--money">{money(metrics.monthly_savings)}</span>
               </div>
               <div className="card">
@@ -119,7 +165,7 @@ export default function DashboardPage({
                 <span className="card-value">{metrics.savings_rate}%</span>
               </div>
               <div className="card">
-                <span className="card-label">Projected spend</span>
+                <span className="card-label">{showingPast ? 'Spent that month' : 'Projected spend'}</span>
                 <span className="card-value">{money(metrics.monthly_projection)}</span>
               </div>
             </>

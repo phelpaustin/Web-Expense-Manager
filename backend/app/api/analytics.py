@@ -47,7 +47,7 @@ def analytics_trends(
     return trends_payload(fetch_expenses_in_reporting_currency(db, user.id, scope, space_ids))
 
 
-def trends_payload(expenses: list[dict]) -> dict:
+def trends_payload(expenses: list[dict], today: datetime.date | None = None) -> dict:
     """Monthly totals and change for converted expenses (shared with /dashboard).
 
     The forecast has its own endpoint (/analytics/forecast): a range and a track record.
@@ -55,9 +55,9 @@ def trends_payload(expenses: list[dict]) -> dict:
     monthly = analytics_logic.monthly_totals(expenses)
     return {
         "monthly": monthly,
-        "change": analytics_logic.month_over_month_change(monthly),
+        "change": analytics_logic.month_over_month_change(monthly, today),
         # Month still in progress: excluded from the change above.
-        "current_month": analytics_logic.current_month_key(),
+        "current_month": analytics_logic.current_month_key(today),
     }
 
 

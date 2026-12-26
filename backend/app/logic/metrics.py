@@ -18,27 +18,28 @@ def _current_month_key() -> str:
     return f"{today.year:04d}-{today.month:02d}"
 
 
-def summary(expenses: list[dict], income: list[dict]) -> dict:
+def summary(expenses: list[dict], income: list[dict], today: date | None = None) -> dict:
+    """Totals and cash flow. `today` stands in for the current date (the dashboard's "as of" view)."""
+    today = today or date.today()
     exp_monthly = analytics.monthly_totals(expenses)
     inc_monthly = income_logic.monthly_totals(income)
     exp_map = {m["month"]: m["total"] for m in exp_monthly}
     inc_map = {m["month"]: m["total"] for m in inc_monthly}
 
-    cur = _current_month_key()
+    cur = f"{today.year:04d}-{today.month:02d}"
     this_spent = exp_map.get(cur, quantize_money(0))
     this_income = inc_map.get(cur, quantize_money(0))
 
     monthly_savings = round(this_income - this_spent, 2)
     savings_rate = round(monthly_savings / this_income * 100, 1) if this_income > 0 else 0.0
 
-    today = date.today()
     days_elapsed = max(today.day, 1)
     days_in_month = calendar.monthrange(today.year, today.month)[1]
     daily_burn = round(this_spent / days_elapsed, 2)
     monthly_projection = round(daily_burn * days_in_month, 2)
 
     # Volatility is across finished months; a part-way current month would skew it.
-    vals = [m["total"] for m in analytics.complete_months(exp_monthly)]
+    vals = [m["total"] for m in analytics.complete_months(exp_monthly, today)]
     if len(vals) >= 2:
         mean = sum(vals, quantize_money(0)) / len(vals)
         variance = sum((value - mean) ** 2 for value in vals) / (len(vals) - 1)

@@ -233,9 +233,10 @@ function scopeQuery(scope, spaceIds) {
 // metrics, period status and, unless includeAlerts is false, alerts). The server loads and
 // converts the expenses once instead of once per endpoint. Returns
 // { summary, trends, categories, budgets, metrics, period_status, alerts }.
-export function fetchDashboard(scope, spaceIds, { includeAlerts = true } = {}) {
+// With asOf (YYYY-MM-DD, a past day) it is the dashboard as it stood then, without alerts.
+export function fetchDashboard(scope, spaceIds, { includeAlerts = true, asOf = null } = {}) {
   const query = scopeQuery(scope, spaceIds)
-  const extra = includeAlerts ? '' : 'include_alerts=false'
+  const extra = [includeAlerts ? '' : 'include_alerts=false', asOf ? `as_of=${encodeURIComponent(asOf)}` : ''].filter(Boolean).join('&')
   const joined = [query.replace(/^\?/, ''), extra].filter(Boolean).join('&')
   return request(`/api/dashboard${joined ? `?${joined}` : ''}`)
 }
