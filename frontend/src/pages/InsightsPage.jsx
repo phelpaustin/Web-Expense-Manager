@@ -50,6 +50,12 @@ export default function InsightsPage({
   const [month, setMonth] = useState(null)
   const [recurringTick, setRecurringTick] = useState(0) // bumped when a found subscription becomes a recurring payment
   const [detailMonth, setDetailMonth] = useState(null)
+  // Categories left out of the chart that was clicked; the month window leaves the same ones out.
+  const [detailExclude, setDetailExclude] = useState([])
+  const openMonth = (month, exclude = []) => {
+    setDetailExclude(exclude)
+    setDetailMonth(month)
+  }
   const [tab, setTab] = useState(insightTabFrom(initialTab))
   // A sidebar link changes the address, which changes initialTab: follow it without remounting the page.
   useEffect(() => { setTab(insightTabFrom(initialTab)) }, [initialTab])
@@ -140,13 +146,12 @@ export default function InsightsPage({
               </div>
               {trendView.error && <div className="auth-error" role="alert">{trendView.error}</div>}
               {shownTrends ? (
-                <SpendingTrendChart data={shownTrends.monthly} onSelectMonth={setDetailMonth} />
+                <SpendingTrendChart data={shownTrends.monthly} onSelectMonth={(m) => openMonth(m, trendExcluded)} />
               ) : (
                 !trendView.error && <p className="chart-hint">Loading…</p>
               )}
               <p className="chart-hint">
                 Click a month to see its expenses and income.
-                {trendView.active && ' The details show every category.'}
               </p>
               <div className="trend-meta">
                 {shownTrends && shownTrends.change && (
@@ -170,7 +175,7 @@ export default function InsightsPage({
             scope={dashboardScope}
             spaceIds={dashboardSpaceIds}
             refreshKey={trends}
-            onSelectMonth={setDetailMonth}
+            onSelectMonth={(m) => openMonth(m)}
           />
 
           {hasCashFlow && (
@@ -181,13 +186,13 @@ export default function InsightsPage({
               </div>
               {flowView.error && <div className="auth-error" role="alert">{flowView.error}</div>}
               {shownCashFlow ? (
-                <CashFlowChart data={shownCashFlow} onSelectMonth={setDetailMonth} />
+                <CashFlowChart data={shownCashFlow} onSelectMonth={(m) => openMonth(m, flowExcluded)} />
               ) : (
                 !flowView.error && <p className="chart-hint">Loading…</p>
               )}
               <p className="chart-hint">
                 Click a month to see its expenses and income.
-                {flowView.active && ' Income is not filtered by category, and the details show every category.'}
+                {flowView.active && ' Income is not filtered by category.'}
               </p>
             </section>
           )}
@@ -273,7 +278,8 @@ export default function InsightsPage({
           scope={dashboardScope}
           spaceIds={dashboardSpaceIds}
           onChangeMonth={setDetailMonth}
-          onClose={() => setDetailMonth(null)}
+          excludeCategories={detailExclude}
+          onClose={() => { setDetailMonth(null); setDetailExclude([]) }}
           options={options}
           groups={groups}
           trips={trips}

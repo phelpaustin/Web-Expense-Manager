@@ -10,8 +10,15 @@ vi.mock('../api/client.js', async (importOriginal) => {
 })
 // The charts print the totals they were given, so the tests can see which data reached them.
 vi.mock('../components/Charts.jsx', () => ({
-  SpendingTrendChart: ({ data }) => <div data-testid="trend-data">{data.map((m) => `${m.month}:${m.total}`).join(',')}</div>,
-  CashFlowChart: ({ data }) => <div data-testid="flow-data">{data.map((m) => `${m.month}:${m.expenses}/${m.income}`).join(',')}</div>,
+  SpendingTrendChart: ({ data, onSelectMonth }) => (
+    <div data-testid="trend-data" onClick={() => onSelectMonth('2026-01')}>{data.map((m) => `${m.month}:${m.total}`).join(',')}</div>
+  ),
+  CashFlowChart: ({ data, onSelectMonth }) => (
+    <div data-testid="flow-data" onClick={() => onSelectMonth('2026-01')}>{data.map((m) => `${m.month}:${m.expenses}/${m.income}`).join(',')}</div>
+  ),
+}))
+vi.mock('../components/MonthDetailDialog.jsx', () => ({
+  default: ({ month, excludeCategories }) => <div data-testid="detail">{month}|{excludeCategories.join(',')}</div>,
 }))
 
 import * as client from '../api/client.js'
@@ -111,5 +118,18 @@ describe('Insights overview: category filters on the trend and cash flow', () =>
     page()
     fireEvent.click(within(panel('📈 Spending trend')).getByRole('checkbox', { name: 'Food' }))
     expect((await screen.findByRole('alert')).textContent).toContain('boom')
+  })
+
+  it('opens the month window leaving out what the clicked chart leaves out', async () => {
+    page()
+    fireEvent.click(within(panel('📈 Spending trend')).getByRole('checkbox', { name: 'Trip' }))
+    await waitFor(() => expect(screen.getByTestId('trend-data').textContent).toBe('2026-01:350'))
+
+    fireEvent.click(screen.getByTestId('trend-data'))
+    expect(screen.getByTestId('detail').textContent).toBe('2026-01|Trip')
+
+    // The cash flow chart has no filter of its own set, so its window leaves nothing out.
+    fireEvent.click(screen.getByTestId('flow-data'))
+    expect(screen.getByTestId('detail').textContent).toBe('2026-01|')
   })
 })

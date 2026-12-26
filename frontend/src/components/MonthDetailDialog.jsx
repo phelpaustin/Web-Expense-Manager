@@ -6,19 +6,21 @@ import { groupIntoBills, billTotal, categorySummary } from '../billGroups.js'
 import './monthDetail.css'
 import {
   monthRange, shiftMonth, monthTitle, currentMonthKey, incomeInMonth, totalsByCurrency, includesIncome, scopeFilters,
+  SORT_OPTIONS, DEFAULT_SORT, sortParams, sortGroups, sortIncome,
   editFormFor, expenseChanges, canEditExpense, tripCategoryIds, movableTrips, spaceName, moveChanges, movedMessage, copiedMessage,
 } from '../monthDetail.js'
 
 const PAGE_SIZE = 200
 const MAX_PAGES = 10
 
-async function loadMonthExpenses(range, scope, spaceIds, category) {
+async function loadMonthExpenses(range, scope, spaceIds, category, exclude, sort) {
   const { from, to } = range
   const items = []
   let total = 0
   for (let page = 1; page <= MAX_PAGES; page++) {
     const res = await fetchExpenses({
-      ...scopeFilters(scope, spaceIds), ...(category ? { category } : {}), date_from: from, date_to: to, page, page_size: PAGE_SIZE,
+      ...scopeFilters(scope, spaceIds), ...(category ? { category } : {}), exclude_category: exclude, ...sortParams(sort),
+      date_from: from, date_to: to, page, page_size: PAGE_SIZE,
     })
     items.push(...res.items)
     total = res.total
@@ -51,6 +53,7 @@ const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([di
 
 export default function MonthDetailDialog({
   month, scope, spaceIds, onClose, onChangeMonth, options, groups, trips, onChanged, category = null, period = null,
+  excludeCategories = [],
 }) {
   const [state, setState] = useState({ loading: true, loaded: false, error: null, expenses: [], expenseTotal: 0, income: [] })
   const [editing, setEditing] = useState(null) // { id, form }
@@ -62,6 +65,7 @@ export default function MonthDetailDialog({
   const [moveChoice, setMoveChoice] = useState('')
   const [notice, setNotice] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [sortKey, setSortKey] = useState(DEFAULT_SORT)
   const latest = useRef(0)
   const closeRef = useRef(null)
   const panelRef = useRef(null)
@@ -73,6 +77,7 @@ export default function MonthDetailDialog({
   const heading = byCategory ? `${category} · ${period.title}` : monthTitle(month)
   const emptyWhat = byCategory ? 'in this period' : 'this month'
   const idsKey = (spaceIds || []).join(',')
+  const excludeKey = JSON.stringify([...excludeCategories].sort())
   const spaces = (groups || []).concat(trips || [])
   const opts = { categories: [], shops: [], currencies: [], ...(options || {}) }
   editingRef.current = editing
@@ -80,7 +85,7 @@ export default function MonthDetailDialog({
   useEffect(() => {
     const request = ++latest.current
     // A new month or scope starts from a blank view; a reload after an edit keeps the rows on screen.
-    const key = `${month}|${category || ''}|${range.from}|${range.to}|${scope}|${idsKey}|${showIncome}`
+    const key = `${month}|${category || ''}|${range.from}|${range.to}|${scope}|${idsKey}|${showIncome}|${excludeKey}`
     const fresh = key !== viewKey.current
     viewKey.current = key
     if (fresh) {
@@ -93,7 +98,7 @@ export default function MonthDetailDialog({
     }
     setState((s) => ({ ...s, loading: true, loaded: fresh ? false : s.loaded, error: null }))
     Promise.all([
-      loadMonthExpenses(range, scope, spaceIds, category),
+      loadMonthExpenses(range, scope, spaceIds, category, excludeCategories, sortKey),
       showIncome ? fetchIncome() : Promise.resolve([]),
     ])
       .then(([exp, inc]) => {
@@ -106,7 +111,7 @@ export default function MonthDetailDialog({
         if (request === latest.current) setState((s) => ({ ...s, loading: false, error: err.message || `Could not load ${emptyWhat === 'this month' ? 'this month' : 'these expenses'}.` }))
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [month, category, range.from, range.to, scope, idsKey, showIncome, reloadKey])
+  }, [month, category, range.from, range.to, scope, idsKey, showIncome, reloadKey, excludeKey, sortKey])
 
   useEffect(() => {
     const previous = document.activeElement
@@ -141,7 +146,8 @@ export default function MonthDetailDialog({
 
   const { loading, loaded, error, expenses, expenseTotal, income } = state
   // Items of one receipt show as a single line that opens to its items.
-  const billGroups = useMemo(() => groupIntoBills(expenses), [expenses])
+  const billGroups = useMemo(() => sortGroups(groupIntoBills(expenses), sortKey), [expenses, sortKey])
+  const shownIncome = useMemo(() => sortIncome(income, sortKey), [income, sortKey])
   const bills = billGroups.filter((g) => g.items.length > 1)
 
   async function afterChange() {
@@ -375,6 +381,17 @@ export default function MonthDetailDialog({
             <datalist id="month-detail-shops">
               {opts.shops.map((c) => <option key={c} value={c} />)}
             </datalist>
+            <div className="month-detail-sortbar">
+              <label>
+                Sort by{' '}
+                <select aria-label="Sort by" value={sortKey} onChange={(ev) => setSortKey(ev.target.value)}>
+                  {SORT_OPTIONS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </select>
+              </label>
+              {excludeCategories.length > 0 && (
+                <span className="muted-note" data-testid="month-left-out">Leaving out: {excludeCategories.join(', ')}</span>
+              )}
+            </div>
             <h3>
               Expenses ({expenseTotal}) <Totals rows={expenses} />
             </h3>
@@ -509,7 +526,7 @@ export default function MonthDetailDialog({
                         <tr><th>Date</th><th>Source</th><th>Note</th><th className="num">Amount</th></tr>
                       </thead>
                       <tbody>
-                        {income.map((r) => (
+                        {shownIncome.map((r) => (
                           <tr key={r.id}>
                             <td>{r.date}</td>
                             <td>{r.source}</td>

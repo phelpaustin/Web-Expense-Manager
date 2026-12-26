@@ -132,3 +132,40 @@ export function movedMessage(count, choice, trips) {
   const name = (trips || []).find((t) => String(t.id) === String(choice))?.name
   return `Moved ${count} ${noun} to ${name || 'the trip'}.`
 }
+
+// How the month window orders its lines. The server sorts the expenses it sends (so a long month's
+// biggest or smallest come first); the window re-orders purchases (bills) by their total.
+export const SORT_OPTIONS = [
+  { key: 'date-desc', label: 'Date, newest first', sort: 'date', order: 'desc' },
+  { key: 'date-asc', label: 'Date, oldest first', sort: 'date', order: 'asc' },
+  { key: 'amount-desc', label: 'Amount, highest first', sort: 'amount', order: 'desc' },
+  { key: 'amount-asc', label: 'Amount, lowest first', sort: 'amount', order: 'asc' },
+]
+export const DEFAULT_SORT = 'date-desc'
+
+export function sortParams(key) {
+  const option = SORT_OPTIONS.find((o) => o.key === key) || SORT_OPTIONS[0]
+  return { sort: option.sort, order: option.order }
+}
+
+const cents = (value) => Math.round(Number(value || 0) * 100)
+
+// Purchases ordered by amount (a bill by its total); date orders keep the server's order.
+export function sortGroups(groups, key) {
+  const { sort, order } = sortParams(key)
+  if (sort !== 'amount') return groups
+  const total = (g) => g.items.reduce((sum, e) => sum + cents(e.amount), 0)
+  const sign = order === 'asc' ? 1 : -1
+  return [...groups].sort((a, b) => sign * (total(a) - total(b)))
+}
+
+export function sortIncome(rows, key) {
+  const { sort, order } = sortParams(key)
+  const sign = order === 'asc' ? 1 : -1
+  const by = sort === 'amount' ? (r) => cents(r.amount) : (r) => String(r.date)
+  return [...rows].sort((a, b) => {
+    const x = by(a)
+    const y = by(b)
+    return x === y ? 0 : sign * (x < y ? -1 : 1)
+  })
+}

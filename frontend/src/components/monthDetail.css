@@ -38,3 +38,5 @@
 .month-detail .bill-item td:nth-child(3) {
   padding-left: 1.5rem;
 }
+
+.month-detail-sortbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 1rem; margin: 0.4rem 0; font-size: 0.85rem; }

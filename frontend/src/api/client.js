@@ -213,7 +213,8 @@ export function deleteAccount(confirmation) {
 export function fetchExpenses(filters = {}) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(filters)) {
-    if (value !== undefined && value !== null && value !== '') params.set(key, value)
+    if (Array.isArray(value)) value.forEach((v) => params.append(key, v)) // e.g. exclude_category, once per name
+    else if (value !== undefined && value !== null && value !== '') params.set(key, value)
   }
   const qs = params.toString()
   return request(`/api/expenses${qs ? `?${qs}` : ''}`)

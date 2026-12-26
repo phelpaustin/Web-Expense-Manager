@@ -1,9 +1,10 @@
 import datetime
 import io
+from typing import Literal
 from decimal import Decimal
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -428,7 +429,7 @@ def _require_group_write_access(
         raise HTTPException(status_code=403, detail="Editors can only edit or delete their own expenses in this space")
 
 
-def _apply_list_filters(q, search, category, shop, date_from, date_to):
+def _apply_list_filters(q, search, category, shop, date_from, date_to, exclude_categories=None):
     """The Expenses page's search & filter, shared by the list and by "edit everything that matches"."""
     # Case does not matter: "milk" finds what was entered as "Milk" or "MILK".
     if category and category.strip():
@@ -444,6 +445,13 @@ def _apply_list_filters(q, search, category, shop, date_from, date_to):
             )
         else:
             q = q.filter(func.lower(models.Expense.category) == wanted)
+    left_out = {c.strip().lower() for c in exclude_categories or () if c and c.strip()}
+    if left_out:
+        # Same matching as the budget and chart exclusions: case and padding ignored, blank = Uncategorized.
+        shown = func.lower(func.trim(func.coalesce(models.Expense.category, "")))
+        if UNCATEGORIZED.lower() in left_out:
+            q = q.filter(shown != "")
+        q = q.filter(shown.notin_(left_out))
     if shop and shop.strip():
         q = q.filter(func.lower(models.Expense.shop) == shop.strip().lower())
     if date_from:
@@ -470,9 +478,12 @@ def list_expenses(
     space_ids: str | None = None,
     search: str | None = None,
     category: str | None = None,
+    exclude_category: list[str] = Query(default_factory=list, max_length=500),
     shop: str | None = None,
     date_from: datetime.date | None = None,
     date_to: datetime.date | None = None,
+    sort: Literal["date", "amount"] = "date",
+    order: Literal["asc", "desc"] = "desc",
     page: int = 1,
     page_size: int = 25,
     db: Session = Depends(get_db),
@@ -488,11 +499,18 @@ def list_expenses(
     if q is None:
         return {"items": [], "total": 0, "page": page, "page_size": page_size}
 
-    q = _apply_list_filters(q, search, category, shop, date_from, date_to)
+    q = _apply_list_filters(q, search, category, shop, date_from, date_to, exclude_category)
+
+    # Newest first unless asked otherwise; amount order falls back to newest first for equal amounts.
+    primary = models.Expense.amount if sort == "amount" else models.Expense.date
+    first = primary.asc() if order == "asc" else primary.desc()
+    ties = (models.Expense.date.desc(), models.Expense.id.desc()) if sort == "amount" else (
+        (models.Expense.id.asc(),) if order == "asc" else (models.Expense.id.desc(),)
+    )
 
     total = q.count()
     rows = (
-        q.order_by(models.Expense.date.desc(), models.Expense.id.desc())
+        q.order_by(first, *ties)
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()
