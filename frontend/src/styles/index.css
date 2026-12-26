@@ -836,6 +836,20 @@ button {
   display: flex;
   align-items: center;
   gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+/* The labels reuse .subtitle, whose margins pull them out of line with the buttons. */
+.pagination-bar .subtitle {
+  margin: 0;
+}
+
+.pagination-controls .ghost-btn,
+.pagination-controls select {
+  height: 2.4rem;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .danger-zone {
